@@ -37,7 +37,7 @@
 - [x] **4. Phiên:** `SessionService.open/refresh/revoke`, `AccessGuard`, đăng nhập, đăng xuất. Kiểm thử: `test/session.e2e-spec.ts`.
 - [x] **5. Quên mật khẩu, `/me`, xóa tài khoản.** Kiểm thử: `test/account.e2e-spec.ts`.
 - [x] **6. Giới hạn tần suất và dọn dẹp hằng ngày.** Kiểm thử: `test/limits.e2e-spec.ts`.
-- [ ] **7. Chạy thử trên máy thật** với PostgreSQL và Mailpit trong Docker.
+- [x] **7. Chạy thử trên máy thật** với PostgreSQL và Mailpit trong Docker.
 
 ## Đã kiểm tra
 - Kiểm thử đơn vị và kiểm thử với PostgreSQL 16 thật. Phá thử 12 cơ chế bảo mật, cả 12 đều bị bài kiểm thử phát hiện.

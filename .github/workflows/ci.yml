@@ -49,6 +49,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Cùng phiên bản với máy phát triển; nâng cả hai cùng lúc.
+          flutter-version: 3.47.4
           cache: true
       - run: flutter pub get
       - run: flutter analyze

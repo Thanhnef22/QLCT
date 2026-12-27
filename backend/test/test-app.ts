@@ -65,8 +65,18 @@ export class TestApp {
   }
 
   me(method: 'get' | 'patch' | 'delete', token: string, body?: object) {
+    return this.call(method, '/me', token, body);
+  }
+
+  /** Gọi API với tư cách người giữ `token`. */
+  call(
+    method: 'get' | 'put' | 'patch' | 'delete',
+    path: string,
+    token: string,
+    body?: object,
+  ) {
     return request(this.app.getHttpServer())
-      [method]('/v1/me')
+      [method](`/v1${path}`)
       .set('authorization', `Bearer ${token}`)
       .send(body);
   }
