@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../app/app_theme.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_visuals.dart';
+import '../widgets/app_dock.dart';
+import '../widgets/app_header.dart';
+import '../widgets/category_avatar.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/finance_card.dart';
+import '../widgets/segmented_pill.dart';
 import '../widgets/state_panel.dart';
 
 class CategoriesScreen extends StatefulWidget {
@@ -41,26 +46,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   }
 
   Future<void> _delete(FinanceCategory category) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa danh mục?'),
-        content: Text(
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Xóa danh mục?',
+      message:
           'Xóa “${category.name}”? Danh mục đang dùng trong giao dịch hoặc ngân sách sẽ không thể xóa.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     try {
       await _repository.deleteCategory(category.id);
       if (mounted) {
@@ -77,22 +69,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Danh mục')),
+    appBar: innerAppBar(context, 'Danh mục'),
     body: Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'expense', label: Text('Chi tiêu')),
-                ButtonSegment(value: 'income', label: Text('Thu nhập')),
-              ],
-              selected: {_type},
-              onSelectionChanged: (value) =>
-                  setState(() => _type = value.first),
-            ),
+          child: SegmentedPill<String>(
+            options: const {'expense': 'Chi tiêu', 'income': 'Thu nhập'},
+            selected: _type,
+            onSelected: (value) => setState(() => _type = value),
           ),
         ),
         Expanded(
@@ -114,75 +99,66 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   .where((item) => item.type == _type)
                   .toList();
               if (items.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.category_outlined,
-                        size: 52,
-                        color: AppColors.mutedInk,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Chưa có danh mục',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('Thêm danh mục để phân loại giao dịch.'),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: _showForm,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Thêm danh mục'),
-                      ),
-                    ],
-                  ),
+                return const MessagePanel(
+                  icon: Icons.category_outlined,
+                  title: 'Chưa có danh mục',
+                  message: 'Thêm danh mục để phân loại giao dịch.',
                 );
               }
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 90),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final color = financeColor(item.color);
-                  return Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      leading: CircleAvatar(
-                        backgroundColor: color.withAlpha(28),
-                        child: Icon(financeIcon(item.icon), color: color),
-                      ),
-                      title: Text(item.name),
-                      trailing: PopupMenuButton<String>(
-                        tooltip: 'Tùy chọn danh mục',
-                        onSelected: (value) =>
-                            value == 'edit' ? _showForm(item) : _delete(item),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: 'edit',
-                            child: Text('Chỉnh sửa'),
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 104),
+                children: [
+                  FinanceCard.list(
+                    child: Column(
+                      children: [
+                        for (final (index, item) in items.indexed) ...[
+                          if (index > 0) const Divider(indent: 74, endIndent: 16),
+                          ListTile(
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              16,
+                              4,
+                              4,
+                              4,
+                            ),
+                            horizontalTitleGap: 12,
+                            leading: CategoryAvatar(
+                              icon: item.icon,
+                              color: item.color,
+                            ),
+                            title: Text(item.name),
+                            trailing: PopupMenuButton<String>(
+                              tooltip: 'Tùy chọn danh mục',
+                              onSelected: (value) => value == 'edit'
+                                  ? _showForm(item)
+                                  : _delete(item),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Chỉnh sửa'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text('Xóa'),
+                                ),
+                              ],
+                            ),
                           ),
-                          PopupMenuItem(value: 'delete', child: Text('Xóa')),
                         ],
-                      ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                ],
               );
             },
           ),
         ),
       ],
     ),
-    floatingActionButton: FloatingActionButton.extended(
+    floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+    floatingActionButton: DockButton(
+      icon: Icons.add_rounded,
+      label: 'Thêm danh mục',
       onPressed: _showForm,
-      icon: const Icon(Icons.add_rounded),
-      label: const Text('Thêm danh mục'),
     ),
   );
 }
@@ -202,30 +178,35 @@ class _CategoryDialog extends StatefulWidget {
 }
 
 class _CategoryDialogState extends State<_CategoryDialog> {
-  static const _icons = [
-    'category',
-    'restaurant',
-    'shopping_bag',
-    'directions_car',
-    'movie',
-    'medical_services',
-    'school',
-    'payments',
-    'redeem',
-    'trending_up',
-  ];
-  static const _colors = [
-    '#84939A',
-    '#FF796B',
-    '#18B892',
-    '#F5B84B',
-    '#6584D8',
-    '#9D73C5',
-  ];
+  static const _iconNames = {
+    'category': 'Chung',
+    'restaurant': 'Ăn uống',
+    'local_cafe': 'Cà phê',
+    'shopping_bag': 'Mua sắm',
+    'directions_car': 'Di chuyển',
+    'movie': 'Giải trí',
+    'receipt_long': 'Hóa đơn',
+    'medical_services': 'Sức khỏe',
+    'school': 'Giáo dục',
+    'payments': 'Tiền lương',
+    'redeem': 'Quà tặng',
+    'trending_up': 'Đầu tư',
+    'storefront': 'Kinh doanh',
+    'more_horiz': 'Khác',
+  };
+  static const _colorNames = {
+    '#84939A': 'Xám',
+    '#FF796B': 'Cam san hô',
+    '#18B892': 'Xanh lá',
+    '#F5B84B': 'Vàng',
+    '#6584D8': 'Xanh dương',
+    '#9D73C5': 'Tím',
+  };
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.category?.name ?? '');
   late String _icon = widget.category?.icon ?? 'category';
-  late String _color = widget.category?.color ?? '#84939A';
+  late final _initialColor = widget.category?.color ?? '#84939A';
+  late String _color = _initialColor;
   late String _type = widget.category?.type ?? widget.type;
   bool _busy = false;
 
@@ -279,52 +260,54 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                     : null,
               ),
               const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'expense', label: Text('Chi tiêu')),
-                  ButtonSegment(value: 'income', label: Text('Thu nhập')),
-                ],
-                selected: {_type},
-                onSelectionChanged: _busy
+              SegmentedPill<String>(
+                options: const {'expense': 'Chi tiêu', 'income': 'Thu nhập'},
+                selected: _type,
+                onSelected: _busy
                     ? null
-                    : (value) => setState(() => _type = value.first),
+                    : (value) => setState(() => _type = value),
               ),
               const SizedBox(height: 10),
               Text('Biểu tượng', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
               Wrap(
-                spacing: 4,
-                children: _icons
-                    .map(
-                      (icon) => IconButton.filledTonal(
-                        tooltip: icon,
-                        style: IconButton.styleFrom(
-                          backgroundColor: icon == _icon
-                              ? AppColors.mintSoft
-                              : null,
-                        ),
-                        onPressed: () => setState(() => _icon = icon),
-                        icon: Icon(financeIcon(icon)),
+                children: [
+                  for (final MapEntry(key: icon, value: name)
+                      in _iconNames.entries)
+                    IconButton(
+                      tooltip: name,
+                      isSelected: icon == _icon,
+                      style: IconButton.styleFrom(
+                        backgroundColor: icon == _icon
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : null,
+                        foregroundColor: icon == _icon
+                            ? Theme.of(context).colorScheme.onPrimaryContainer
+                            : null,
                       ),
-                    )
-                    .toList(),
+                      onPressed: () => setState(() => _icon = icon),
+                      icon: Icon(financeIcon(icon)),
+                    ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Text('Màu sắc', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
               Wrap(
-                spacing: 8,
-                children: _colors
-                    .map(
-                      (color) => IconButton(
-                        tooltip: color,
-                        onPressed: () => setState(() => _color = color),
-                        icon: Icon(
-                          color == _color ? Icons.check_circle : Icons.circle,
-                          color: financeColor(color),
-                          size: 30,
-                        ),
+                children: [
+                  // Giữ màu hiện có của danh mục mặc định trong lựa chọn.
+                  for (final color in {..._colorNames.keys, _initialColor})
+                    IconButton(
+                      tooltip: _colorNames[color] ?? 'Màu hiện tại',
+                      isSelected: color == _color,
+                      onPressed: () => setState(() => _color = color),
+                      icon: Icon(
+                        color == _color ? Icons.check_circle : Icons.circle,
+                        color: financeColor(color),
+                        size: 30,
                       ),
-                    )
-                    .toList(),
+                    ),
+                ],
               ),
             ],
           ),

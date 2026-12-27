@@ -67,12 +67,23 @@ abstract final class AppRoutes {
       _ => const AuthGate(),
     };
 
+    // Chuyển tab chỉ mờ dần; mở màn con mới trượt vào.
+    final isTab = const {
+      start,
+      home,
+      transactions,
+      reports,
+      AppRoutes.settings,
+    }.contains(settings.name);
+
     return PageRouteBuilder(
       settings: settings,
       transitionDuration: const Duration(milliseconds: 260),
       reverseTransitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (_, _, _) => page,
-      transitionsBuilder: (_, animation, _, child) {
+      transitionsBuilder: (context, animation, _, child) {
+        if (MediaQuery.disableAnimationsOf(context)) return child;
+        if (isTab) return FadeTransition(opacity: animation, child: child);
         final slide =
             Tween<Offset>(
               begin: const Offset(.04, 0),

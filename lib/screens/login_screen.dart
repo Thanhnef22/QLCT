@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_routes.dart';
-import '../app/app_theme.dart';
 import '../auth/auth_error_mapper.dart';
 import '../auth/auth_service.dart';
 import '../auth/auth_validation.dart';
+import '../widgets/balance_hero.dart';
+import '../widgets/busy_label.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -49,29 +50,17 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
+                const Align(
                   alignment: Alignment.centerLeft,
-                  child: Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: AppColors.mint,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      color: Colors.white,
-                      size: 26,
-                    ),
-                  ),
+                  child: TiltMark(),
                 ),
-                const SizedBox(height: 36),
+                const SizedBox(height: 24),
                 Text(
                   'Chào mừng trở lại',
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -133,17 +122,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 8),
                 FilledButton(
                   onPressed: _busy ? null : _signIn,
-                  child: _busy
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Đăng nhập'),
+                  child: BusyLabel(busy: _busy, label: 'Đăng nhập'),
                 ),
                 const SizedBox(height: 28),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Text('Chưa có tài khoản? '),
                     TextButton(

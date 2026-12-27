@@ -15,7 +15,7 @@ class _Repository implements FinanceRepository {
 }
 
 void main() {
-  testWidgets('dark transaction detail uses a dark hero surface', (
+  testWidgets('dark transaction detail uses the bright expense colour', (
     tester,
   ) async {
     final item = FinanceTransaction(
@@ -39,17 +39,8 @@ void main() {
       ),
     );
     await tester.pump();
-    final hero = tester
-        .widgetList<Container>(find.byType(Container))
-        .firstWhere(
-          (container) =>
-              (container.decoration as BoxDecoration?)?.borderRadius ==
-              BorderRadius.circular(24),
-        );
-    expect(
-      (hero.decoration as BoxDecoration).color!.computeLuminance(),
-      lessThan(0.2),
-    );
+    final amount = tester.widget<Text>(find.text('-85.000 ₫'));
+    expect(amount.style?.color, AppPalette.dark.expense);
   });
 
   testWidgets('detail displays actual transaction fields', (tester) async {

@@ -207,3 +207,28 @@ MonthComparison compareCurrentMonth(
               10,
   );
 }
+
+class TransactionDay {
+  const TransactionDay(this.date, this.items);
+
+  final DateTime date;
+  final List<FinanceTransaction> items;
+
+  /// Thu trừ chi trong ngày.
+  int get net => items.fold(
+    0,
+    (sum, item) => item.type == 'income' ? sum + item.amount : sum - item.amount,
+  );
+}
+
+/// Nhóm theo ngày, giữ nguyên thứ tự danh sách đầu vào.
+List<TransactionDay> groupByDay(List<FinanceTransaction> transactions) {
+  final days = <DateTime, List<FinanceTransaction>>{};
+  for (final item in transactions) {
+    final day = DateTime(item.date.year, item.date.month, item.date.day);
+    days.putIfAbsent(day, () => []).add(item);
+  }
+  return [
+    for (final entry in days.entries) TransactionDay(entry.key, entry.value),
+  ];
+}

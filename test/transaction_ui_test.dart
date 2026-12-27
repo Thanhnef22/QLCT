@@ -27,7 +27,7 @@ void main() {
       ),
     );
     final amount = tester.widget<Text>(find.text('+85.000 ₫'));
-    expect(amount.style?.color, AppTheme.dark.colorScheme.primary);
+    expect(amount.style?.color, AppPalette.dark.income);
   });
 
   testWidgets('transaction tile shows real expense with Vietnamese amount', (
@@ -54,6 +54,6 @@ void main() {
     );
     expect(find.text('Ăn uống'), findsOneWidget);
     expect(find.text('-85.000 ₫'), findsOneWidget);
-    expect(find.text('Bữa trưa • 26/09/2026'), findsOneWidget);
+    expect(find.text('26/09/2026 • Bữa trưa'), findsOneWidget);
   });
 }

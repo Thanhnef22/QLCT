@@ -2,16 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app/app_routes.dart';
+import '../app/app_theme.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_statistics.dart';
 import '../finance/finance_visuals.dart';
-import '../widgets/app_bottom_nav.dart';
+import '../widgets/app_dock.dart';
+import '../widgets/app_header.dart';
 import '../widgets/cache_status_banner.dart';
 import '../widgets/finance_card.dart';
+import '../widgets/money_text.dart';
+import '../widgets/progress_track.dart';
 import '../widgets/report_charts.dart';
 import '../widgets/section_title.dart';
+import '../widgets/segmented_pill.dart';
 import '../widgets/state_panel.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -62,16 +66,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
   void _retry() =>
       setState(() => _transactions = _repository.watchTransactionsWithSource());
 
-  void _goToTab(int index) {
-    const routes = [
-      AppRoutes.home,
-      AppRoutes.transactions,
-      AppRoutes.reports,
-      AppRoutes.settings,
-    ];
-    if (index != 2) Navigator.pushReplacementNamed(context, routes[index]);
-  }
-
   void _export() => ScaffoldMessenger.of(context).showSnackBar(
     const SnackBar(
       content: Text('Tính năng xuất báo cáo sẽ được hoàn thiện sau.'),
@@ -80,7 +74,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Báo cáo tài chính')),
+    extendBody: true,
+    appBar: tabAppBar(
+      context,
+      'Báo cáo',
+      action: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          backgroundColor: AppPalette.of(context).actionWash,
+          foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+        ),
+        onPressed: _export,
+        icon: const Icon(Icons.ios_share_rounded, size: 18),
+        label: const Text('Xuất báo cáo'),
+      ),
+    ),
     body: StreamBuilder<FinanceTransactionSnapshot>(
       stream: _transactions,
       builder: (context, snapshot) {
@@ -98,32 +107,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final comparison = compareCurrentMonth(transactions, now);
         final range = reportRange(_period, now);
         final colors = Theme.of(context).colorScheme;
+        final palette = AppPalette.of(context);
+        final text = Theme.of(context).textTheme;
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
           children: [
             if (snapshot.data!.isFromCache) ...[
               const CacheStatusBanner(),
               const SizedBox(height: 16),
             ],
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: _export,
-                icon: const Icon(Icons.ios_share_rounded, size: 18),
-                label: const Text('Xuất báo cáo'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<ReportPeriod>(
-              segments: const [
-                ButtonSegment(value: ReportPeriod.week, label: Text('Tuần')),
-                ButtonSegment(value: ReportPeriod.month, label: Text('Tháng')),
-                ButtonSegment(value: ReportPeriod.year, label: Text('Năm')),
-              ],
-              selected: {_period},
-              onSelectionChanged: (selection) =>
-                  setState(() => _period = selection.first),
+            SegmentedPill<ReportPeriod>(
+              options: const {
+                ReportPeriod.week: 'Tuần',
+                ReportPeriod.month: 'Tháng',
+                ReportPeriod.year: 'Năm',
+              },
+              selected: _period,
+              onSelected: (value) => setState(() => _period = value),
             ),
             const SizedBox(height: 12),
             Text(
@@ -131,44 +132,50 @@ class _ReportsScreenState extends State<ReportsScreen> {
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             FinanceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Tổng chi tiêu',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      formatVnd(report.expense),
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                  ),
+                  Text('Tổng chi tiêu', style: text.bodyMedium),
+                  const SizedBox(height: 2),
+                  MoneyText(report.expense, style: text.headlineLarge),
                   const SizedBox(height: 16),
-                  Divider(color: colors.outlineVariant),
-                  const SizedBox(height: 8),
+                  _ComparisonBar(
+                    label: 'Thu nhập',
+                    amount: report.income,
+                    maximum: _max(report.income, report.expense),
+                    color: palette.incomeFill,
+                  ),
+                  const SizedBox(height: 12),
+                  _ComparisonBar(
+                    label: 'Chi tiêu',
+                    amount: report.expense,
+                    maximum: _max(report.income, report.expense),
+                    color: palette.expenseFill,
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Divider(),
+                  ),
                   Row(
                     children: [
                       Expanded(
-                        child: _ReportStat(
-                          label: 'Thu nhập',
-                          amount: report.income,
-                          color: colors.primary,
-                        ),
+                        child: Text('Tiết kiệm', style: text.bodyMedium),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: _ReportStat(
-                          label: 'Tiết kiệm',
-                          amount: report.savings,
-                          color: report.savings < 0
-                              ? colors.error
-                              : colors.primary,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            formatVnd(report.savings),
+                            style: text.titleMedium?.copyWith(
+                              color: report.savings < 0
+                                  ? palette.expense
+                                  : palette.income,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -176,7 +183,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 16),
             if (report.income == 0 && report.expense == 0)
               const FinanceCard(child: Text('Chưa đủ dữ liệu để tạo báo cáo'))
             else if (report.expense == 0)
@@ -185,38 +192,46 @@ class _ReportsScreenState extends State<ReportsScreen> {
               )
             else ...[
               const SectionTitle(title: 'Phân bổ chi tiêu'),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               FinanceCard(
                 child: Column(
                   children: [
-                    ReportDonutChart(
+                    CategoryBar(
                       categories: report.categories,
                       total: report.expense,
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
                     for (final category in report.categories)
                       _CategoryRow(category: category, total: report.expense),
                   ],
                 ),
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 16),
               const SectionTitle(title: 'Xu hướng chi tiêu'),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               FinanceCard(
                 child: Column(
                   children: [
-                    ReportTrendChart(points: report.trend),
+                    ReportTrendChart(points: report.trend, now: now),
                     const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(_trendLabel(report.trend.first.start, _period)),
-                        Text(_trendLabel(report.trend.last.start, _period)),
+                        Text(
+                          _trendLabel(report.trend.first.start, _period),
+                          style: text.bodySmall,
+                        ),
+                        Text(
+                          _trendLabel(report.trend.last.start, _period),
+                          style: text.bodySmall,
+                        ),
                       ],
                     ),
                     ExpansionTile(
                       title: const Text('Chi tiết xu hướng'),
                       tilePadding: EdgeInsets.zero,
+                      shape: const Border(),
+                      collapsedShape: const Border(),
                       children: [
                         for (final point in report.trend)
                           Padding(
@@ -234,9 +249,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 26),
+            const SizedBox(height: 16),
             const SectionTitle(title: 'So sánh với tháng trước'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             FinanceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,32 +265,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     label: 'Tháng này',
                     amount: comparison.currentExpense,
                     maximum: _barMaximum(comparison),
+                    color: colors.onSurface,
                   ),
                   const SizedBox(height: 14),
                   _ComparisonBar(
                     label: 'Tháng trước',
                     amount: comparison.previousExpense,
                     maximum: _barMaximum(comparison),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 26),
-            const SectionTitle(title: 'Thu nhập và chi tiêu'),
-            const SizedBox(height: 12),
-            FinanceCard(
-              child: Column(
-                children: [
-                  _ComparisonBar(
-                    label: 'Thu nhập',
-                    amount: report.income,
-                    maximum: _max(report.income, report.expense),
-                  ),
-                  const SizedBox(height: 14),
-                  _ComparisonBar(
-                    label: 'Chi tiêu',
-                    amount: report.expense,
-                    maximum: _max(report.income, report.expense),
+                    color: colors.outline,
                   ),
                 ],
               ),
@@ -284,7 +281,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         );
       },
     ),
-    bottomNavigationBar: AppBottomNav(currentIndex: 2, onSelected: _goToTab),
+    bottomNavigationBar: const AppDock(current: AppTab.reports),
   );
 }
 
@@ -315,35 +312,6 @@ String _comparisonLabel(MonthComparison comparison) {
   return '${change > 0 ? 'Tăng' : 'Giảm'} $amount% so với tháng trước';
 }
 
-class _ReportStat extends StatelessWidget {
-  const _ReportStat({
-    required this.label,
-    required this.amount,
-    required this.color,
-  });
-
-  final String label;
-  final int amount;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-      const SizedBox(height: 4),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(
-          formatVnd(amount),
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
-        ),
-      ),
-    ],
-  );
-}
-
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({required this.category, required this.total});
 
@@ -351,25 +319,51 @@ class _CategoryRow extends StatelessWidget {
   final int total;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      children: [
-        CircleAvatar(radius: 5, backgroundColor: financeColor(category.color)),
-        const SizedBox(width: 10),
-        Expanded(child: Text(category.name, overflow: TextOverflow.ellipsis)),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            formatVnd(category.amount),
-            overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: financeColor(category.color),
+              shape: BoxShape.circle,
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text('${(category.amount * 100 / total).round()}%'),
-      ],
-    ),
-  );
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              category.name,
+              style: text.bodyMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(formatVnd(category.amount), style: text.labelLarge),
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${(category.amount * 100 / total).round()}%',
+                style: text.bodySmall,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ComparisonBar extends StatelessWidget {
@@ -377,39 +371,39 @@ class _ComparisonBar extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.maximum,
+    required this.color,
   });
 
   final String label;
   final int amount;
   final int maximum;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          Expanded(child: Text(label)),
-          Text(
-            formatVnd(amount),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-        ],
-      ),
-      const SizedBox(height: 7),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: LinearProgressIndicator(
-          value: maximum == 0 ? 0 : amount / maximum,
-          minHeight: 8,
-          backgroundColor: Theme.of(context)
-              .colorScheme
-              .surfaceContainerHighest,
-          color: label == 'Chi tiêu' || label == 'Tháng này'
-              ? Theme.of(context).colorScheme.error
-              : Theme.of(context).colorScheme.primary,
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: text.bodyMedium)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(formatVnd(amount), style: text.labelLarge),
+              ),
+            ),
+          ],
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 6),
+        ProgressTrack(
+          value: maximum == 0 ? 0 : amount / maximum,
+          color: color,
+        ),
+      ],
+    );
+  }
 }

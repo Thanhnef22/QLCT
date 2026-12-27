@@ -201,8 +201,6 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '85000');
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Ăn uống').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chọn ngày'));

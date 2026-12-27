@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../app/app_theme.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
-import '../finance/finance_visuals.dart';
+import '../widgets/app_header.dart';
+import '../widgets/category_avatar.dart';
+import '../widgets/finance_card.dart';
+import '../widgets/section_title.dart';
+import '../widgets/segmented_pill.dart';
 import '../widgets/state_panel.dart';
 
 class AddTransactionScreen extends StatefulWidget {
-  // TODO: Add receipt picking and Firebase Storage upload when image_picker
-  // is introduced; this screen has no existing receipt control or package.
   const AddTransactionScreen({this.transactionId, this.repository, super.key});
 
   final String? transactionId;
@@ -61,7 +63,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void _fill(FinanceTransaction item) {
     if (_loaded) return;
     _loaded = true;
-    _amount.text = item.amount.toString();
+    _amount.text = groupThousands(item.amount.toString());
     _note.text = item.note;
     _type = item.type;
     _categoryId = item.categoryId;
@@ -75,16 +77,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (date != null && mounted) {
-      setState(() {
-        _date = date;
-        _dateError = false;
-      });
-    }
+    if (date != null && mounted) _setDate(date);
   }
+
+  bool _isDate(DateTime day) =>
+      _date != null && formatDate(_date!) == formatDate(day);
+
+  void _setDate(DateTime date) => setState(() {
+    _date = date;
+    _dateError = false;
+  });
 
   Future<void> _save() async {
     if (_busy) return;
+    FocusScope.of(context).unfocus();
     final valid = _formKey.currentState!.validate();
     setState(() => _dateError = _date == null);
     if (!valid || _date == null || _categoryId == null) return;
@@ -132,19 +138,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         final item = snapshot.data;
         if (item == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Sửa giao dịch')),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Giao dịch không còn tồn tại.'),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Quay lại'),
-                  ),
-                ],
-              ),
+            appBar: innerAppBar(context, 'Sửa giao dịch'),
+            body: MessagePanel(
+              icon: Icons.receipt_long_outlined,
+              title: 'Giao dịch không còn tồn tại',
+              message: 'Có thể giao dịch đã bị xóa trên thiết bị khác.',
+              actionLabel: 'Quay lại',
+              actionIcon: Icons.arrow_back_rounded,
+              onAction: () => Navigator.pop(context),
             ),
           );
         }
@@ -155,10 +156,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   Widget _buildScaffold() => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.transactionId == null ? 'Thêm giao dịch' : 'Sửa giao dịch',
-      ),
+    appBar: innerAppBar(
+      context,
+      widget.transactionId == null ? 'Thêm giao dịch' : 'Sửa giao dịch',
     ),
     body: StreamBuilder<List<FinanceCategory>>(
       stream: _categories,
@@ -177,116 +177,108 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         final categories = snapshot.data!
             .where((item) => item.type == _type)
             .toList();
+        final now = DateTime.now();
+        final quickDays = [
+          DateTime(now.year, now.month, now.day),
+          DateTime(now.year, now.month, now.day - 1),
+        ];
         return Form(
           key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: Column(
             children: [
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'expense',
-                    label: Text('Chi tiêu'),
-                    icon: Icon(Icons.arrow_upward_rounded),
-                  ),
-                  ButtonSegment(
-                    value: 'income',
-                    label: Text('Thu nhập'),
-                    icon: Icon(Icons.arrow_downward_rounded),
-                  ),
-                ],
-                selected: {_type},
-                onSelectionChanged: _busy
-                    ? null
-                    : (value) => setState(() {
-                        _type = value.first;
-                        _categoryId = null;
-                      }),
-              ),
-              const SizedBox(height: 24),
-              TextFormField(
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Vui lòng nhập số tiền.';
-                  }
-                  if (parseVnd(value) == null) return 'Số tiền phải lớn hơn 0.';
-                  return null;
-                },
-                decoration: const InputDecoration(
-                  labelText: 'Số tiền',
-                  prefixIcon: Icon(Icons.payments_outlined),
-                  suffixText: '₫',
-                ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: categories.any((item) => item.id == _categoryId)
-                    ? _categoryId
-                    : null,
-                items: categories
-                    .map(
-                      (item) => DropdownMenuItem(
-                        value: item.id,
-                        child: Row(
-                          children: [
-                            Icon(
-                              financeIcon(item.icon),
-                              color: financeColor(item.color),
+              // Dựng sẵn mọi ô để kiểm tra lỗi được cả khi bàn phím che bớt.
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SegmentedPill<String>(
+                        options: const {
+                          'expense': 'Chi tiêu',
+                          'income': 'Thu nhập',
+                        },
+                        selected: _type,
+                        onSelected: _busy
+                            ? null
+                            : (value) => setState(() {
+                                if (_type != value) _categoryId = null;
+                                _type = value;
+                              }),
+                      ),
+                      const SizedBox(height: 16),
+                      _AmountField(controller: _amount, type: _type),
+                      const SizedBox(height: 16),
+                      const SectionTitle(title: 'Danh mục'),
+                      _CategoryPicker(
+                        key: ValueKey(_type),
+                        categories: categories,
+                        selected: _categoryId,
+                        onSelected: _busy
+                            ? null
+                            : (value) => setState(() => _categoryId = value),
+                      ),
+                      const SizedBox(height: 16),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.field),
+                        onTap: _busy ? null : _chooseDate,
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Ngày giao dịch',
+                            suffixIcon: const Icon(
+                              Icons.calendar_today_outlined,
                               size: 20,
                             ),
-                            const SizedBox(width: 10),
-                            Text(item.name),
-                          ],
+                            errorText: _dateError
+                                ? 'Vui lòng chọn ngày giao dịch.'
+                                : null,
+                          ),
+                          child: Text(
+                            _date == null ? 'Chọn ngày' : formatDate(_date!),
+                          ),
                         ),
                       ),
-                    )
-                    .toList(),
-                onChanged: _busy
-                    ? null
-                    : (value) => setState(() => _categoryId = value),
-                validator: (value) =>
-                    value == null ? 'Vui lòng chọn danh mục.' : null,
-                decoration: const InputDecoration(
-                  labelText: 'Danh mục',
-                  prefixIcon: Icon(Icons.category_outlined),
-                ),
-              ),
-              if (categories.isEmpty) ...[
-                const SizedBox(height: 8),
-                const Text('Chưa có danh mục cho loại giao dịch này.'),
-              ],
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: _busy ? null : _chooseDate,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: 'Ngày giao dịch',
-                    prefixIcon: const Icon(Icons.calendar_today_outlined),
-                    errorText: _dateError
-                        ? 'Vui lòng chọn ngày giao dịch.'
-                        : null,
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final day in quickDays)
+                            ChoiceChip(
+                              label: Text(formatDay(day, now)),
+                              selected: _isDate(day),
+                              labelStyle: _isDate(day)
+                                  ? Theme.of(context).chipTheme
+                                        .secondaryLabelStyle
+                                  : null,
+                              onSelected: _busy ? null : (_) => _setDate(day),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _note,
+                        minLines: 1,
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Ghi chú',
+                          hintText: 'Ví dụ: ăn trưa với đồng nghiệp',
+                        ),
+                      ),
+                    ],
                   ),
-                  child: Text(_date == null ? 'Chọn ngày' : formatDate(_date!)),
                 ),
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _note,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Ghi chú',
-                  hintText: 'Thêm ghi chú nếu cần',
-                  alignLabelWithHint: true,
-                  prefixIcon: Icon(Icons.edit_note_rounded),
+              SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _busy ? null : _save,
+                    child: Text(_busy ? 'Đang lưu...' : 'Lưu giao dịch'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 28),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(_busy ? 'Đang lưu...' : 'Lưu giao dịch'),
               ),
             ],
           ),
@@ -294,4 +286,180 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       },
     ),
   );
+}
+
+/// Số tiền là con số lớn nhất màn hình, nằm giữa như trên hóa đơn.
+class _AmountField extends StatelessWidget {
+  const _AmountField({required this.controller, required this.type});
+
+  final TextEditingController controller;
+  final String type;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final color = type == 'income' ? palette.income : palette.expense;
+    const none = InputBorder.none;
+    return FinanceCard(
+      child: Column(
+        children: [
+          Text('Số tiền (₫)', style: text.bodySmall),
+          TextFormField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: const [VndInputFormatter()],
+            textAlign: TextAlign.center,
+            style: text.displaySmall?.copyWith(fontSize: 44, color: color),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'Vui lòng nhập số tiền.';
+              }
+              if (parseVnd(value) == null) return 'Số tiền phải lớn hơn 0.';
+              return null;
+            },
+            errorBuilder: (context, message) => Center(
+              child: Text(
+                message,
+                style: text.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+            decoration: InputDecoration(
+              filled: false,
+              border: none,
+              enabledBorder: none,
+              focusedBorder: none,
+              errorBorder: none,
+              focusedErrorBorder: none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              hintText: '0',
+              hintStyle: text.displaySmall?.copyWith(
+                fontSize: 44,
+                color: color.withAlpha(90),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lưới danh mục: chạm một lần là chọn, không cần mở danh sách thả xuống.
+class _CategoryPicker extends StatelessWidget {
+  const _CategoryPicker({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  final List<FinanceCategory> categories;
+  final String? selected;
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FormField<String>(
+      validator: (_) => categories.any((item) => item.id == selected)
+          ? null
+          : 'Vui lòng chọn danh mục.',
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FinanceCard(
+            padding: const EdgeInsets.all(8),
+            child: categories.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(
+                      'Chưa có danh mục cho loại giao dịch này.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) => Wrap(
+                      children: [
+                        for (final item in categories)
+                          SizedBox(
+                            width: constraints.maxWidth / 4,
+                            child: _CategoryOption(
+                              category: item,
+                              selected: item.id == selected,
+                              onTap: onSelected == null
+                                  ? null
+                                  : () => onSelected!(item.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          if (field.hasError && !categories.any((item) => item.id == selected))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Text(
+                field.errorText!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryOption extends StatelessWidget {
+  const _CategoryOption({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final FinanceCategory category;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? palette.actionWash : Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            child: Column(
+              children: [
+                CategoryAvatar(icon: category.icon, color: category.color),
+                const SizedBox(height: 6),
+                Text(
+                  category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: selected
+                        ? theme.colorScheme.onPrimaryContainer
+                        : theme.colorScheme.onSurface,
+                    fontWeight: selected ? FontWeight.w600 : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

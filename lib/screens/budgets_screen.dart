@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app/app_theme.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_rules.dart';
+import '../widgets/app_dock.dart';
+import '../widgets/app_header.dart';
+import '../widgets/category_avatar.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/finance_card.dart';
+import '../widgets/money_text.dart';
+import '../widgets/progress_track.dart';
+import '../widgets/section_title.dart';
 import '../widgets/state_panel.dart';
 
 class BudgetsScreen extends StatefulWidget {
@@ -56,26 +62,13 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   }
 
   Future<void> _delete(FinanceBudget budget) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa ngân sách?'),
-        content: Text(
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Xóa ngân sách?',
+      message:
           'Xóa ngân sách “${budget.categoryName}” trong ${formatMonth(_month)}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     try {
       await _repository.deleteBudget(budget.id);
       if (mounted) {
@@ -92,11 +85,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Ngân sách')),
+    appBar: innerAppBar(context, 'Ngân sách'),
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -151,30 +144,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       .toList();
                   final transactions = transactionSnapshot.data!;
                   if (budgets.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.account_balance_wallet_outlined,
-                            size: 52,
-                            color: AppColors.mutedInk,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Chưa có ngân sách',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text('Tạo ngân sách cho ${formatMonth(_month)}.'),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: _showForm,
-                            icon: const Icon(Icons.add),
-                            label: const Text('Tạo ngân sách'),
-                          ),
-                        ],
-                      ),
+                    return MessagePanel(
+                      icon: Icons.account_balance_wallet_outlined,
+                      title: 'Chưa có ngân sách',
+                      message:
+                          'Đặt hạn mức cho từng danh mục trong ${formatMonth(_month)}.',
                     );
                   }
                   final spent = budgets.fold<int>(
@@ -186,77 +160,39 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                     (sum, budget) => sum + budget.limitAmount,
                   );
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 90),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 104),
                     children: [
-                      FinanceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Tổng ngân sách ${formatMonth(_month)}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              formatVnd(limit),
-                              style: Theme.of(context).textTheme.headlineMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Đã dùng ${formatVnd(spent)}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 14),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: (spent / limit).clamp(0.0, 1.0),
-                                minHeight: 9,
-                                backgroundColor: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
-                                color: spent >= limit
-                                    ? AppColors.coral
-                                    : AppColors.mint,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'Theo danh mục',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
+                      _BudgetTotal(spent: spent, limit: limit),
+                      const SizedBox(height: 16),
+                      const SectionTitle(title: 'Theo danh mục'),
+                      const SizedBox(height: 4),
                       StreamBuilder<List<FinanceCategory>>(
                         stream: _categories,
                         builder: (context, categorySnapshot) {
-                          final names = {
+                          final categories = {
                             for (final category
                                 in categorySnapshot.data ?? <FinanceCategory>[])
-                              category.id: category.name,
+                              category.id: category,
                           };
-                          return Column(
-                            children: budgets
-                                .map(
-                                  (budget) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: _BudgetCard(
-                                      budget: budget,
-                                      categoryName:
-                                          names[budget.categoryId] ??
-                                          budget.categoryName,
-                                      spent: spentForBudget(
-                                        transactions,
-                                        budget,
-                                      ),
-                                      onEdit: () => _showForm(budget),
-                                      onDelete: () => _delete(budget),
+                          return FinanceCard.list(
+                            child: Column(
+                              children: [
+                                for (final (index, budget)
+                                    in budgets.indexed) ...[
+                                  if (index > 0) const Divider(indent: 74, endIndent: 16),
+                                  _BudgetRow(
+                                    budget: budget,
+                                    category: categories[budget.categoryId],
+                                    spent: spentForBudget(
+                                      transactions,
+                                      budget,
                                     ),
+                                    onEdit: () => _showForm(budget),
+                                    onDelete: () => _delete(budget),
                                   ),
-                                )
-                                .toList(),
+                                ],
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -269,52 +205,111 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
         ),
       ],
     ),
-    floatingActionButton: FloatingActionButton.extended(
+    floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+    floatingActionButton: DockButton(
+      icon: Icons.add_rounded,
+      label: 'Tạo ngân sách',
       onPressed: _showForm,
-      icon: const Icon(Icons.add_rounded),
-      label: const Text('Tạo ngân sách'),
     ),
   );
 }
 
-class _BudgetCard extends StatelessWidget {
-  const _BudgetCard({
+class _BudgetTotal extends StatelessWidget {
+  const _BudgetTotal({required this.spent, required this.limit});
+
+  final int spent;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final over = spent > limit;
+    return FinanceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            over ? 'Đã vượt tổng ngân sách' : 'Còn được chi',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: 2),
+          MoneyText(
+            (limit - spent).abs(),
+            style: text.headlineLarge?.copyWith(
+              color: over ? AppPalette.of(context).expense : null,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ProgressTrack(
+            value: spent / limit,
+            color: AppPalette.of(context).budgetFill(
+              budgetStatus(spent, limit),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Đã dùng ${formatVnd(spent)} / ${formatVnd(limit)}',
+            style: text.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetRow extends StatelessWidget {
+  const _BudgetRow({
     required this.budget,
-    required this.categoryName,
+    required this.category,
     required this.spent,
     required this.onEdit,
     required this.onDelete,
   });
+
   final FinanceBudget budget;
-  final String categoryName;
+  final FinanceCategory? category;
   final int spent;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final status = budgetStatus(spent, budget.limitAmount);
-    final color = switch (status) {
-      BudgetStatus.safe => AppColors.mintDark,
-      BudgetStatus.warning => AppColors.amber,
-      BudgetStatus.exceeded => AppColors.coral,
-    };
+    final text = Theme.of(context).textTheme;
+    final limit = budget.limitAmount;
+    final status = budgetStatus(spent, limit);
+    final palette = AppPalette.of(context);
     final label = switch (status) {
       BudgetStatus.safe => 'An toàn',
       BudgetStatus.warning => 'Sắp vượt',
-      BudgetStatus.exceeded => 'Đã vượt',
+      BudgetStatus.exceeded => spent == limit ? 'Đã dùng hết' : 'Đã vượt',
     };
-    final percent = spent * 100 ~/ budget.limitAmount;
-    return FinanceCard(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 4, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              CategoryAvatar(
+                icon: category?.icon ?? 'category',
+                color: category?.color ?? '#84939A',
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  categoryName,
-                  style: Theme.of(context).textTheme.titleMedium,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      category?.name ?? budget.categoryName,
+                      style: text.titleMedium,
+                    ),
+                    Text(
+                      label,
+                      style: text.labelMedium?.copyWith(
+                        color: palette.budgetText(status),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               PopupMenuButton<String>(
@@ -327,43 +322,36 @@ class _BudgetCard extends StatelessWidget {
               ),
             ],
           ),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: color),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Đã dùng ${formatVnd(spent)} / ${formatVnd(budget.limitAmount)}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: (spent / budget.limitAmount).clamp(0.0, 1.0),
-              minHeight: 8,
-              backgroundColor: color.withAlpha(30),
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  spent > budget.limitAmount
-                      ? 'Đã vượt ${formatVnd(spent - budget.limitAmount)}'
-                      : 'Còn ${formatVnd(budget.limitAmount - spent)}',
-                  style: Theme.of(context).textTheme.bodySmall,
+          Padding(
+            padding: const EdgeInsets.only(top: 12, right: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ProgressTrack(
+                  value: spent / limit,
+                  color: palette.budgetFill(status),
                 ),
-              ),
-              Text(
-                '$percent%',
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(color: color),
-              ),
-            ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        spent > limit
+                            ? 'Vượt ${formatVnd(spent - limit)}'
+                            : 'Còn ${formatVnd(limit - spent)}',
+                        style: text.labelMedium,
+                      ),
+                    ),
+                    Text('${spent * 100 ~/ limit}%', style: text.labelMedium),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Đã dùng ${formatVnd(spent)} / ${formatVnd(limit)}',
+                  style: text.bodySmall,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -391,7 +379,7 @@ class _BudgetDialogState extends State<_BudgetDialog> {
   final _form = GlobalKey<FormState>();
   late Stream<List<FinanceCategory>> _categories = widget.categories;
   late final _amount = TextEditingController(
-    text: widget.budget?.limitAmount.toString() ?? '',
+    text: groupThousands(widget.budget?.limitAmount.toString() ?? ''),
   );
   late String? _categoryId = widget.budget?.categoryId;
   bool _busy = false;
@@ -477,7 +465,7 @@ class _BudgetDialogState extends State<_BudgetDialog> {
           TextFormField(
             controller: _amount,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: const [VndInputFormatter()],
             decoration: const InputDecoration(
               labelText: 'Hạn mức',
               suffixText: '₫',

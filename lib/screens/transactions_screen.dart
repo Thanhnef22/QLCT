@@ -6,7 +6,11 @@ import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_rules.dart';
-import '../widgets/app_bottom_nav.dart';
+import '../finance/finance_statistics.dart';
+import '../widgets/app_dock.dart';
+import '../widgets/app_header.dart';
+import '../widgets/section_title.dart';
+import '../widgets/segmented_pill.dart';
 import '../widgets/state_panel.dart';
 import '../widgets/transaction_tile.dart';
 
@@ -38,30 +42,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     super.dispose();
   }
 
-  void _goToTab(int index) {
-    const routes = [
-      AppRoutes.home,
-      AppRoutes.transactions,
-      AppRoutes.reports,
-      AppRoutes.settings,
-    ];
-    if (index != 1) Navigator.pushReplacementNamed(context, routes[index]);
-  }
-
   void _retry() => setState(() {
     _transactions = _repository.watchTransactions();
   });
-
-  Future<void> _addTransaction() async {
-    final saved = await Navigator.pushNamed(
-      context,
-      AppRoutes.addTransaction,
-    );
-    if (saved == true && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Đã lưu giao dịch.')));
-    }
-  }
 
   Future<void> _openTransaction(String id) async {
     final deleted = await Navigator.pushNamed(
@@ -74,6 +57,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           .showSnackBar(const SnackBar(content: Text('Đã xóa giao dịch.')));
     }
   }
+
+  int get _filterCount =>
+      (_categoryId == null ? 0 : 1) +
+      (_range == null ? 0 : 1) +
+      (_minAmount == null && _maxAmount == null ? 0 : 1);
+
+  void _clearFilters() => setState(() {
+    _search.clear();
+    _categoryId = null;
+    _range = null;
+    _minAmount = null;
+    _maxAmount = null;
+    _type = null;
+  });
 
   Future<void> _showFilters() async {
     var categoryId = _categoryId;
@@ -236,42 +233,48 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Giao dịch')),
+    extendBody: true,
+    appBar: tabAppBar(context, 'Giao dịch'),
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-          child: TextField(
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Tìm kiếm giao dịch',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                tooltip: 'Bộ lọc',
-                onPressed: _showFilters,
-                icon: const Icon(Icons.tune_rounded),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    hintText: 'Tìm giao dịch',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Badge(
+                isLabelVisible: _filterCount > 0,
+                label: Text('$_filterCount'),
+                offset: const Offset(-4, 4),
+                child: CircleButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Bộ lọc',
+                  onPressed: _showFilters,
+                ),
+              ),
+            ],
           ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              for (final choice in [
-                (null, 'Tất cả'),
-                ('expense', 'Chi tiêu'),
-                ('income', 'Thu nhập'),
-              ]) ...[
-                ChoiceChip(
-                  label: Text(choice.$2),
-                  selected: _type == choice.$1,
-                  onSelected: (_) => setState(() => _type = choice.$1),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ],
+          child: SegmentedPill<String?>(
+            options: const {
+              null: 'Tất cả',
+              'expense': 'Chi tiêu',
+              'income': 'Thu nhập',
+            },
+            selected: _type,
+            onSelected: (value) => setState(() => _type = value),
           ),
         ),
         const SizedBox(height: 8),
@@ -302,47 +305,44 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   maxAmount: _maxAmount,
                 ),
               );
-              if (items.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.receipt_long_outlined, size: 52),
-                        const SizedBox(height: 12),
-                        Text(
-                          snapshot.data!.isEmpty
-                              ? 'Chưa có giao dịch'
-                              : 'Không tìm thấy giao dịch',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          snapshot.data!.isEmpty
-                              ? 'Hãy thêm giao dịch đầu tiên để bắt đầu quản lý chi tiêu.'
-                              : 'Thử tìm kiếm hoặc thay đổi bộ lọc.',
-                          textAlign: TextAlign.center,
-                        ),
-                        if (snapshot.data!.isEmpty) ...[
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: _addTransaction,
-                            icon: const Icon(Icons.add),
-                            label: const Text('Thêm giao dịch'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+              if (snapshot.data!.isEmpty) {
+                return MessagePanel(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Chưa có giao dịch',
+                  message: 'Thêm khoản thu hoặc chi đầu tiên để bắt đầu.',
+                  actionLabel: 'Thêm giao dịch',
+                  onAction: () => openAddTransaction(context),
                 );
               }
+              if (items.isEmpty) {
+                return MessagePanel(
+                  icon: Icons.search_off_rounded,
+                  title: 'Không tìm thấy giao dịch',
+                  message: 'Thử từ khóa khác hoặc bỏ bớt điều kiện lọc.',
+                  actionLabel: 'Xóa tìm kiếm và bộ lọc',
+                  actionIcon: Icons.close_rounded,
+                  onAction: _clearFilters,
+                );
+              }
+              final days = groupByDay(items);
               return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 6, 20, 90),
-                itemCount: items.length,
-                itemBuilder: (context, index) => TransactionTile(
-                  transaction: items[index],
-                  onTap: () => _openTransaction(items[index].id),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
+                itemCount: days.length,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    children: [
+                      SectionTitle(
+                        title: formatDay(days[index].date, DateTime.now()),
+                        trailing: _signed(days[index].net),
+                      ),
+                      TransactionGroup(
+                        transactions: days[index].items,
+                        onTap: _openTransaction,
+                        showDate: false,
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -350,10 +350,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
       ],
     ),
-    floatingActionButton: FloatingActionButton(
-      onPressed: _addTransaction,
-      child: const Icon(Icons.add_rounded),
-    ),
-    bottomNavigationBar: AppBottomNav(currentIndex: 1, onSelected: _goToTab),
+    bottomNavigationBar: const AppDock(current: AppTab.transactions),
   );
 }
+
+String _signed(int amount) => '${amount > 0 ? '+' : ''}${formatVnd(amount)}';

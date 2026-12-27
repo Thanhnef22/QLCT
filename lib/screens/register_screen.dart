@@ -4,6 +4,8 @@ import '../app/app_routes.dart';
 import '../auth/auth_error_mapper.dart';
 import '../auth/auth_service.dart';
 import '../auth/auth_validation.dart';
+import '../widgets/app_header.dart';
+import '../widgets/busy_label.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -19,6 +21,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   bool _busy = false;
+  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -53,22 +56,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Tạo tài khoản')),
+      appBar: innerAppBar(context, ''),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Bắt đầu hành trình mới',
+                  'Tạo tài khoản mới',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Chỉ mất một phút để xây dựng thói quen tài chính tốt hơn.',
+                  'Dữ liệu thu chi được lưu theo tài khoản của bạn.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -102,13 +105,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: _password,
                   validator: AuthValidation.registrationPassword,
-                  obscureText: true,
+                  obscureText: !_showPassword,
                   autofillHints: const [AutofillHints.newPassword],
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Mật khẩu',
-                    hintText: 'Tối thiểu 6 ký tự',
-                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    helperText: 'Tối thiểu 6 ký tự',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+                      onPressed: () =>
+                          setState(() => _showPassword = !_showPassword),
+                      icon: Icon(
+                        _showPassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -116,27 +129,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _confirmation,
                   validator: (value) =>
                       AuthValidation.confirmPassword(value, _password.text),
-                  obscureText: true,
+                  obscureText: !_showPassword,
                   onFieldSubmitted: (_) => _register(),
                   decoration: const InputDecoration(
                     labelText: 'Xác nhận mật khẩu',
-                    prefixIcon: Icon(Icons.verified_user_outlined),
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
                   ),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _busy ? null : _register,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Tạo tài khoản'),
+                  child: BusyLabel(busy: _busy, label: 'Tạo tài khoản'),
                 ),
                 const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Text('Đã có tài khoản? '),
                     TextButton(

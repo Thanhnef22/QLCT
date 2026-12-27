@@ -1,5 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_routes.dart';
@@ -9,6 +12,14 @@ import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final font in const ['Inter', 'Nunito']) {
+      final license = await rootBundle.loadString(
+        'assets/fonts/OFL-$font.txt',
+      );
+      yield LicenseEntryWithLineBreaks([font], license);
+    }
+  });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final preferences = await SharedPreferences.getInstance();
   runApp(QlctApp(themeController: ThemeController(preferences)));
@@ -56,6 +67,9 @@ class _QlctAppState extends State<QlctApp> {
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: controller.mode,
+          locale: const Locale('vi'),
+          supportedLocales: const [Locale('vi')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           initialRoute: AppRoutes.start,
           onGenerateRoute: AppRoutes.onGenerateRoute,
         ),

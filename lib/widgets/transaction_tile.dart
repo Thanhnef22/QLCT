@@ -3,44 +3,57 @@ import 'package:flutter/material.dart';
 import '../app/app_theme.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
-import '../finance/finance_visuals.dart';
+import 'category_avatar.dart';
+import 'finance_card.dart';
 
 class TransactionTile extends StatelessWidget {
-  const TransactionTile({required this.transaction, this.onTap, super.key});
+  const TransactionTile({
+    required this.transaction,
+    this.onTap,
+    this.showDate = true,
+    super.key,
+  });
 
   final FinanceTransaction transaction;
   final VoidCallback? onTap;
 
+  /// Tắt khi danh sách đã nhóm theo ngày.
+  final bool showDate;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final palette = AppPalette.of(context);
     final income = transaction.type == 'income';
-    final color = financeColor(transaction.categoryColor);
+    final note = transaction.note.isEmpty
+        ? (income ? 'Thu nhập' : 'Chi tiêu')
+        : transaction.note;
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: color.withAlpha(30),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(financeIcon(transaction.categoryIcon), color: color),
+            CategoryAvatar(
+              icon: transaction.categoryIcon,
+              color: transaction.categoryColor,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(transaction.categoryName, style: textTheme.titleMedium),
-                  const SizedBox(height: 4),
                   Text(
-                    '${transaction.note.isEmpty ? (income ? 'Thu nhập' : 'Chi tiêu') : transaction.note} • ${formatDate(transaction.date)}',
+                    transaction.categoryName,
+                    style: textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    showDate
+                        ? '${formatDate(transaction.date)} • $note'
+                        : note,
                     style: textTheme.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -49,15 +62,25 @@ class TransactionTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              '${income ? '+' : '-'}${formatVnd(transaction.amount)}',
-              textAlign: TextAlign.right,
-              style: textTheme.labelLarge?.copyWith(
-                color: income
-                    ? (Theme.of(context).brightness == Brightness.dark
-                          ? Theme.of(context).colorScheme.primary
-                          : AppColors.mintDark)
-                    : AppColors.coral,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    income ? 'Thu' : 'Chi',
+                    style: textTheme.bodySmall?.copyWith(fontSize: 12),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${income ? '+' : '-'}${formatVnd(transaction.amount)}',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: income ? palette.income : palette.expense,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -65,4 +88,34 @@ class TransactionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Thẻ gộp nhiều giao dịch, ngăn nhau bằng dòng kẻ bắt đầu từ phần chữ.
+class TransactionGroup extends StatelessWidget {
+  const TransactionGroup({
+    required this.transactions,
+    required this.onTap,
+    this.showDate = true,
+    super.key,
+  });
+
+  final List<FinanceTransaction> transactions;
+  final ValueChanged<String> onTap;
+  final bool showDate;
+
+  @override
+  Widget build(BuildContext context) => FinanceCard.list(
+    child: Column(
+      children: [
+        for (final (index, item) in transactions.indexed) ...[
+          if (index > 0) const Divider(indent: 74, endIndent: 16),
+          TransactionTile(
+            transaction: item,
+            showDate: showDate,
+            onTap: () => onTap(item.id),
+          ),
+        ],
+      ],
+    ),
+  );
 }

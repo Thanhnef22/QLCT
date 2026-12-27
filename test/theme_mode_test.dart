@@ -33,7 +33,16 @@ Widget themeHarness(ThemeController controller) => ThemeControllerScope(
 );
 
 void main() {
-  test('dark theme gives inputs and navigation dark surfaces', () {
+  test('component text styles use the bundled font', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final button = theme.filledButtonTheme.style!.textStyle!.resolve({});
+      expect(button!.fontFamily, 'Nunito');
+      expect(theme.appBarTheme.titleTextStyle!.fontFamily, 'Nunito');
+      expect(theme.textTheme.bodyMedium!.fontFamily, 'Inter');
+    }
+  });
+
+  test('dark theme gives inputs and cards dark surfaces', () {
     final theme = AppTheme.dark;
     expect(theme.brightness, Brightness.dark);
     expect(theme.inputDecorationTheme.fillColor, isNotNull);
@@ -41,9 +50,8 @@ void main() {
       theme.inputDecorationTheme.fillColor!.computeLuminance(),
       lessThan(0.2),
     );
-    expect(theme.navigationBarTheme.backgroundColor, isNotNull);
     expect(
-      theme.navigationBarTheme.backgroundColor!.computeLuminance(),
+      theme.colorScheme.surfaceContainerLow.computeLuminance(),
       lessThan(0.2),
     );
   });
@@ -84,17 +92,16 @@ void main() {
     );
   });
 
-  testWidgets('settings preview labels are Vietnamese', (tester) async {
+  testWidgets('settings only offers controls that work', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = ThemeController(await SharedPreferences.getInstance());
     await tester.pumpWidget(themeHarness(controller));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
-    await tester.pumpAndSettle();
-    expect(find.text('Đang tải'), findsOneWidget);
-    expect(find.text('Trống'), findsOneWidget);
-    expect(find.text('Lỗi'), findsOneWidget);
-    expect(find.text('Loading'), findsNothing);
+    expect(find.text('Danh mục'), findsOneWidget);
+    expect(find.text('Ngân sách'), findsOneWidget);
+    expect(find.text('Đăng xuất'), findsOneWidget);
+    expect(find.text('Trạng thái giao diện'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
   });
 
   testWidgets('dark settings remains usable on 320-pixel phone', (
@@ -115,7 +122,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dark settings avatar uses a dark accent surface', (
+  testWidgets('settings avatar keeps white initials readable', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'theme.dark': true});

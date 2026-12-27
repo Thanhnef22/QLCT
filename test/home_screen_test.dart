@@ -69,7 +69,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     expect(find.text('200.000 ₫'), findsWidgets);
-    expect(find.text('01/10/2026'), findsOneWidget);
+    expect(find.text('Thứ năm, 01/10/2026'), findsOneWidget);
   });
 
   testWidgets('home does not call exactly-used budget an overrun', (
@@ -121,7 +121,7 @@ void main() {
               text.style?.fontSize ==
               AppTheme.dark.textTheme.labelLarge?.fontSize,
         );
-    expect(income.style?.color, AppTheme.dark.colorScheme.primary);
+    expect(income.style?.color, AppPalette.heroIncome);
   });
 
   testWidgets(

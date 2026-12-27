@@ -5,8 +5,14 @@ import '../app/app_theme.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
-import '../finance/finance_visuals.dart';
+import '../widgets/app_dock.dart';
+import '../widgets/app_header.dart';
+import '../widgets/category_avatar.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/finance_card.dart';
+import '../widgets/money_text.dart';
 import '../widgets/state_panel.dart';
+import '../widgets/ticket_divider.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -35,24 +41,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   });
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa giao dịch?'),
-        content: const Text('Giao dịch sẽ bị xóa vĩnh viễn.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Xóa giao dịch?',
+      message: 'Giao dịch sẽ bị xóa vĩnh viễn.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _deleting = true);
     try {
       await _repository.deleteTransaction(widget.transactionId);
@@ -81,7 +75,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chi tiết giao dịch')),
+    appBar: innerAppBar(context, 'Chi tiết giao dịch'),
     body: StreamBuilder<FinanceTransaction?>(
       stream: _transaction,
       builder: (context, snapshot) {
@@ -95,89 +89,84 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         }
         final item = snapshot.data;
         if (item == null) {
-          return const Center(child: Text('Giao dịch không còn tồn tại.'));
+          return const MessagePanel(
+            icon: Icons.receipt_long_outlined,
+            title: 'Giao dịch không còn tồn tại',
+            message: 'Có thể giao dịch đã bị xóa trên thiết bị khác.',
+          );
         }
         final income = item.type == 'income';
-        final scheme = Theme.of(context).colorScheme;
-        final dark = Theme.of(context).brightness == Brightness.dark;
-        final color = income
-            ? (dark ? scheme.primary : AppColors.mintDark)
-            : AppColors.coral;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        final palette = AppPalette.of(context);
+        final text = Theme.of(context).textTheme;
+        return Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: dark
-                    ? scheme.surfaceContainerHighest
-                    : (income ? AppColors.mintSoft : AppColors.coralSoft),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: scheme.surface,
-                    child: Icon(
-                      financeIcon(item.categoryIcon),
-                      color: financeColor(item.categoryColor),
-                      size: 28,
+                  Center(
+                    child: CategoryAvatar(
+                      icon: item.categoryIcon,
+                      color: item.categoryColor,
+                      size: 64,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Text(
-                    item.categoryName,
-                    style: Theme.of(context).textTheme.titleLarge,
+                    income ? 'Khoản thu' : 'Khoản chi',
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${income ? '+' : '-'}${formatVnd(item.amount)}',
-                    style: Theme.of(context).textTheme.headlineLarge
-                        ?.copyWith(color: color),
+                  const SizedBox(height: 4),
+                  MoneyText(
+                    item.amount,
+                    sign: income ? '+' : '-',
+                    alignment: Alignment.center,
+                    style: text.displaySmall?.copyWith(
+                      color: income ? palette.income : palette.expense,
+                    ),
                   ),
-                  Text(income ? 'Thu nhập' : 'Chi tiêu'),
+                  const SizedBox(height: 24),
+                  FinanceCard.list(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('Thông tin', style: text.titleLarge),
+                          ),
+                        ),
+                        const TicketDivider(),
+                        _DetailRow(label: 'Danh mục', value: item.categoryName),
+                        const Divider(indent: 18, endIndent: 18),
+                        _DetailRow(label: 'Ngày', value: formatDate(item.date)),
+                        if (item.note.isNotEmpty) ...[
+                          const Divider(indent: 18, endIndent: 18),
+                          _DetailRow(label: 'Ghi chú', value: item.note),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: _deleting ? null : _delete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: Text(_deleting ? 'Đang xóa...' : 'Xóa giao dịch'),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 26),
-            Text(
-              'Thông tin giao dịch',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 10),
-            _DetailRow(
-              label: 'Danh mục',
-              value: item.categoryName,
-              icon: Icons.category_outlined,
-            ),
-            _DetailRow(
-              label: 'Ngày',
-              value: formatDate(item.date),
-              icon: Icons.calendar_today_outlined,
-            ),
-            if (item.note.isNotEmpty)
-              _DetailRow(
-                label: 'Ghi chú',
-                value: item.note,
-                icon: Icons.notes_rounded,
-              ),
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: _deleting ? null : _edit,
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Chỉnh sửa giao dịch'),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: _deleting ? null : _delete,
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: AppColors.coral,
-              ),
-              label: Text(
-                _deleting ? 'Đang xóa...' : 'Xóa giao dịch',
-                style: const TextStyle(color: AppColors.coral),
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: DockButton(
+                icon: Icons.edit_outlined,
+                label: 'Chỉnh sửa giao dịch',
+                onPressed: _deleting ? null : _edit,
               ),
             ),
           ],
@@ -188,43 +177,37 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+  const _DetailRow({required this.label, required this.value});
+
   final String label;
   final String value;
-  final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Row(
-      children: [
-        Icon(
-          icon,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          size: 20,
-        ),
-        const SizedBox(width: 14),
-        SizedBox(
-          width: 80,
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: Theme.of(context).textTheme.labelLarge,
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: theme.textTheme.labelLarge,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

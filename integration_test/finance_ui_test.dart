@@ -35,8 +35,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Thêm giao dịch'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, '85000');
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Ăn uống').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chọn ngày'));
@@ -64,8 +62,6 @@ void main() {
     await tester.tap(find.text('Thu nhập'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '1000000');
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Lương').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chọn ngày'));

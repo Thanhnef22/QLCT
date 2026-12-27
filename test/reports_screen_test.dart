@@ -169,13 +169,31 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1.000.000 ₫'), findsWidgets);
-    expect(find.byType(ReportDonutChart), findsNothing);
+    expect(find.byType(CategoryBar), findsNothing);
     expect(find.byType(ReportTrendChart), findsNothing);
-    await tester.scrollUntilVisible(
-      find.textContaining('Chưa có chi tiêu'),
-      200,
+    const message = 'Chưa có chi tiêu trong khoảng này để vẽ biểu đồ.';
+    await tester.scrollUntilVisible(find.text(message), 200);
+    expect(find.text(message), findsOneWidget);
+  });
+
+  testWidgets('amounts line up on the right edge', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReportsScreen(
+          repository: ReportRepository([
+            transaction('income', 1000000, 'income', DateTime(2026, 9, 2)),
+            transaction('expense', 30000, 'expense', DateTime(2026, 9, 2)),
+          ]),
+          now: now,
+        ),
+      ),
     );
-    expect(find.textContaining('Chưa có chi tiêu'), findsWidgets);
+    await tester.pumpAndSettle();
+    final income = tester.getRect(find.text('1.000.000 ₫'));
+    final savings = tester.getRect(find.text('970.000 ₫'));
+    final expense = tester.getRect(find.text('30.000 ₫').at(1));
+    expect(income.right, moreOrLessEquals(savings.right, epsilon: 1));
+    expect(income.right, moreOrLessEquals(expense.right, epsilon: 1));
   });
 
   testWidgets('empty report shows no illustrative metrics or chart', (
@@ -188,7 +206,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Chưa đủ dữ liệu để tạo báo cáo'), findsOneWidget);
-    expect(find.byType(ReportDonutChart), findsNothing);
+    expect(find.byType(CategoryBar), findsNothing);
     expect(find.byType(ReportTrendChart), findsNothing);
     expect(find.text('5.920.000 ₫'), findsNothing);
   });
