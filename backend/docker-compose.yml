@@ -1,0 +1,25 @@
+# Dịch vụ dùng khi phát triển. Mật khẩu ở đây chỉ dành cho máy cá nhân,
+# và các cổng chỉ mở cho chính máy này.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: qlct
+      POSTGRES_PASSWORD: qlct
+      POSTGRES_DB: qlct
+    ports: ['127.0.0.1:5432:5432']
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U qlct -d qlct']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+
+volumes:
+  postgres-data:
