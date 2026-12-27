@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_routes.dart';
 import '../app/app_theme.dart';
+import '../auth/auth_service.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
@@ -30,7 +31,7 @@ class TransactionDetailScreen extends StatefulWidget {
 
 class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<FinanceTransaction?> _transaction = _repository.watchTransaction(
     widget.transactionId,
   );

@@ -13,8 +13,11 @@ void main() {
     expect(AuthValidation.email(' '), isNotNull);
     expect(AuthValidation.email('wrong@'), isNotNull);
     expect(AuthValidation.email('minh@example.com'), isNull);
-    expect(AuthValidation.registrationPassword('12345'), isNotNull);
-    expect(AuthValidation.registrationPassword('123456'), isNull);
+    expect(AuthValidation.registrationPassword('1234567'), isNotNull);
+    expect(AuthValidation.registrationPassword('12345678'), isNull);
+    expect(AuthValidation.registrationPassword('x' * 129), isNotNull);
+    expect(AuthValidation.code('12345'), isNotNull);
+    expect(AuthValidation.code('123456'), isNull);
     expect(AuthValidation.loginPassword(''), isNotNull);
   });
 }

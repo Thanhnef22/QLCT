@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Không sao lưu lên Google: token chỉ giải mã được trên máy này, và dữ
+         liệu thu chi đã có trên máy chủ. -->
     <application
+        android:allowBackup="false"
         android:label="flutter_qlct"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

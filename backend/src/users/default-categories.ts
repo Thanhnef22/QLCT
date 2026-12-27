@@ -1,6 +1,6 @@
 import type { CategoryType } from '../generated/prisma/client';
 
-/** Danh mục có sẵn của tài khoản mới, giống `lib/auth/default_categories.dart`. */
+/** Danh mục có sẵn của tài khoản mới. Biểu tượng có trong `lib/finance/finance_visuals.dart`. */
 export const DEFAULT_CATEGORIES: readonly {
   name: string;
   icon: string;

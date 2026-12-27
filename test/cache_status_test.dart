@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_qlct/data/sync_engine.dart';
 import 'package:flutter_qlct/finance/finance_models.dart';
 import 'package:flutter_qlct/finance/finance_repository.dart';
 import 'package:flutter_qlct/screens/home_screen.dart';
@@ -22,10 +23,13 @@ class CacheRepository implements FinanceRepository {
 }
 
 void main() {
-  const copy = 'Đang hiển thị dữ liệu đã lưu; có thể chưa đồng bộ.';
+  const waiting =
+      'Đang chờ kết nối. Thay đổi được lưu trên máy và sẽ tự đồng bộ.';
+  const failed =
+      'Đồng bộ gặp lỗi. Dữ liệu vẫn được lưu trên máy và sẽ tự thử lại.';
 
   testWidgets(
-    'cached Home snapshot shows a neutral banner and server snapshot clears it',
+    'Home tells waiting from failed, and clears the banner once synced',
     (tester) async {
       final controller = StreamController<FinanceTransactionSnapshot>();
       addTearDown(controller.close);
@@ -38,39 +42,42 @@ void main() {
           ),
         ),
       );
-      controller.add(
-        const FinanceTransactionSnapshot(items: [], isFromCache: true),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(copy), findsOneWidget);
-      controller.add(
-        const FinanceTransactionSnapshot(items: [], isFromCache: false),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(copy), findsNothing);
+      Future<void> show(SyncState state) {
+        controller.add(
+          FinanceTransactionSnapshot(items: const [], syncState: state),
+        );
+        return tester.pumpAndSettle();
+      }
+
+      await show(SyncState.waiting);
+      expect(find.text(waiting), findsOneWidget);
+      await show(SyncState.failed);
+      expect(find.text(failed), findsOneWidget);
+      expect(find.text(waiting), findsNothing);
+      await show(SyncState.synced);
+      expect(find.text(failed), findsNothing);
     },
   );
 
-  testWidgets(
-    'cached Reports snapshot shows neutral copy without offline claim',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReportsScreen(
-            repository: CacheRepository(
-              Stream.value(
-                const FinanceTransactionSnapshot(items: [], isFromCache: true),
+  testWidgets('Reports shows the banner while waiting', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReportsScreen(
+          repository: CacheRepository(
+            Stream.value(
+              const FinanceTransactionSnapshot(
+                items: [],
+                syncState: SyncState.waiting,
               ),
             ),
-            now: DateTime(2026, 9),
           ),
+          now: DateTime(2026, 9),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(copy), findsOneWidget);
-      expect(find.textContaining('Bạn đang ngoại tuyến'), findsNothing);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(waiting), findsOneWidget);
+  });
 
   testWidgets('transaction stream error shows retry instead of blank screen', (
     tester,

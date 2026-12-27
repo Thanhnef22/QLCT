@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_qlct/app/app_theme.dart';
 import 'package:flutter_qlct/app/theme_controller.dart';
 import 'package:flutter_qlct/auth/auth_service.dart';
+import 'package:flutter_qlct/data/api_client.dart';
 import 'package:flutter_qlct/screens/settings_screen.dart';
 import 'package:flutter_qlct/screens/login_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAuthService implements AuthService {
   @override
-  User? get currentUser => null;
+  AuthUser? get currentUser => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -122,9 +122,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings avatar keeps white initials readable', (
-    tester,
-  ) async {
+  testWidgets('settings avatar keeps white initials readable', (tester) async {
     SharedPreferences.setMockInitialValues({'theme.dark': true});
     final controller = ThemeController(await SharedPreferences.getInstance());
     await tester.pumpWidget(themeHarness(controller));

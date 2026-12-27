@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app/app_routes.dart';
 import '../app/app_theme.dart';
 import '../auth/auth_service.dart';
+import '../data/sync_engine.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
@@ -66,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<FinanceTransactionSnapshot> _transactions = _repository
       .watchTransactionsWithSource();
   late Stream<List<FinanceBudget>> _budgets = _repository.watchBudgets();
@@ -90,8 +91,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = (widget.displayName ?? AuthService().currentUser?.displayName)
-        ?.trim();
+    final name =
+        (widget.displayName ?? AuthScope.watch(context).currentUser?.fullName)
+            ?.trim();
     return Scaffold(
       extendBody: true,
       body: SafeArea(
@@ -110,85 +112,88 @@ class _HomeScreenState extends State<HomeScreen> {
             final items = snapshot.data!.items;
             final now = _currentTime;
             final summary = summarizeHome(items, const [], now);
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, dockClearance),
-              children: [
-                // Luôn chiếm một vị trí trong danh sách: nếu không, khi banner
-                // biến mất, StreamBuilder ngân sách bên dưới bị tạo lại.
-                Column(
-                  children: [
-                    if (snapshot.data!.isFromCache) ...[
-                      const CacheStatusBanner(),
-                      const SizedBox(height: 16),
+            return RefreshIndicator(
+              onRefresh: _repository.refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, dockClearance),
+                children: [
+                  // Luôn chiếm một vị trí trong danh sách: nếu không, khi banner
+                  // biến mất, StreamBuilder ngân sách bên dưới bị tạo lại.
+                  Column(
+                    children: [
+                      if (snapshot.data!.syncState != SyncState.synced) ...[
+                        CacheStatusBanner(snapshot.data!.syncState),
+                        const SizedBox(height: 16),
+                      ],
                     ],
-                  ],
-                ),
-                _Greeting(name: name ?? '', now: now),
-                const SizedBox(height: 16),
-                BalanceHero(
-                  balance: summary.balance,
-                  income: summary.monthIncome,
-                  expense: summary.monthExpense,
-                ),
-                const SizedBox(height: 16),
-                SectionTitle(
-                  title: 'Ngân sách tháng này',
-                  actionLabel: 'Chi tiết',
-                  onAction: () =>
-                      Navigator.pushNamed(context, AppRoutes.budgets),
-                ),
-                const SizedBox(height: 4),
-                StreamBuilder<List<FinanceBudget>>(
-                  stream: _budgets,
-                  builder: (context, budgetSnapshot) {
-                    if (budgetSnapshot.hasError) {
-                      return _ActionCard(
-                        icon: Icons.refresh_rounded,
-                        label: 'Không thể tải ngân sách. Thử lại',
-                        onTap: _retry,
-                      );
-                    }
-                    if (!budgetSnapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final current = budgetSnapshot.data!
-                        .where((item) => item.month == monthKey(now))
-                        .toList();
-                    if (current.isEmpty) {
-                      return _ActionCard(
-                        icon: Icons.add_rounded,
-                        label: 'Tạo ngân sách tháng này',
-                        onTap: () =>
-                            Navigator.pushNamed(context, AppRoutes.budgets),
-                      );
-                    }
-                    final budgetSummary = summarizeHome(items, current, now);
-                    return _BudgetOverview(
-                      spent: budgetSummary.budgetSpent,
-                      limit: budgetSummary.budgetLimit,
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                SectionTitle(
-                  title: 'Giao dịch gần đây',
-                  actionLabel: items.isEmpty ? null : 'Xem tất cả',
-                  onAction: () =>
-                      AppTab.transactions.open(context),
-                ),
-                const SizedBox(height: 4),
-                if (items.isEmpty)
-                  _ActionCard(
-                    icon: Icons.add_rounded,
-                    label: 'Hãy thêm giao dịch đầu tiên',
-                    onTap: () => openAddTransaction(context),
-                  )
-                else
-                  TransactionGroup(
-                    transactions: items.take(5).toList(),
-                    onTap: _openTransaction,
                   ),
-              ],
+                  _Greeting(name: name ?? '', now: now),
+                  const SizedBox(height: 16),
+                  BalanceHero(
+                    balance: summary.balance,
+                    income: summary.monthIncome,
+                    expense: summary.monthExpense,
+                  ),
+                  const SizedBox(height: 16),
+                  SectionTitle(
+                    title: 'Ngân sách tháng này',
+                    actionLabel: 'Chi tiết',
+                    onAction: () =>
+                        Navigator.pushNamed(context, AppRoutes.budgets),
+                  ),
+                  const SizedBox(height: 4),
+                  StreamBuilder<List<FinanceBudget>>(
+                    stream: _budgets,
+                    builder: (context, budgetSnapshot) {
+                      if (budgetSnapshot.hasError) {
+                        return _ActionCard(
+                          icon: Icons.refresh_rounded,
+                          label: 'Không thể tải ngân sách. Thử lại',
+                          onTap: _retry,
+                        );
+                      }
+                      if (!budgetSnapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final current = budgetSnapshot.data!
+                          .where((item) => item.month == monthKey(now))
+                          .toList();
+                      if (current.isEmpty) {
+                        return _ActionCard(
+                          icon: Icons.add_rounded,
+                          label: 'Tạo ngân sách tháng này',
+                          onTap: () =>
+                              Navigator.pushNamed(context, AppRoutes.budgets),
+                        );
+                      }
+                      final budgetSummary = summarizeHome(items, current, now);
+                      return _BudgetOverview(
+                        spent: budgetSummary.budgetSpent,
+                        limit: budgetSummary.budgetLimit,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  SectionTitle(
+                    title: 'Giao dịch gần đây',
+                    actionLabel: items.isEmpty ? null : 'Xem tất cả',
+                    onAction: () => AppTab.transactions.open(context),
+                  ),
+                  const SizedBox(height: 4),
+                  if (items.isEmpty)
+                    _ActionCard(
+                      icon: Icons.add_rounded,
+                      label: 'Hãy thêm giao dịch đầu tiên',
+                      onTap: () => openAddTransaction(context),
+                    )
+                  else
+                    TransactionGroup(
+                      transactions: items.take(5).toList(),
+                      onTap: _openTransaction,
+                    ),
+                ],
+              ),
             );
           },
         ),

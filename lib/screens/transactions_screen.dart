@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_routes.dart';
+import '../auth/auth_service.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
@@ -24,7 +25,7 @@ class TransactionsScreen extends StatefulWidget {
 
 class _TransactionsScreenState extends State<TransactionsScreen> {
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<List<FinanceTransaction>> _transactions = _repository
       .watchTransactions();
   late final Stream<List<FinanceCategory>> _categories = _repository
@@ -325,23 +326,27 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 );
               }
               final days = groupByDay(items);
-              return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
-                itemCount: days.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    children: [
-                      SectionTitle(
-                        title: formatDay(days[index].date, DateTime.now()),
-                        trailing: _signed(days[index].net),
-                      ),
-                      TransactionGroup(
-                        transactions: days[index].items,
-                        onTap: _openTransaction,
-                        showDate: false,
-                      ),
-                    ],
+              return RefreshIndicator(
+                onRefresh: _repository.refresh,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
+                  itemCount: days.length,
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      children: [
+                        SectionTitle(
+                          title: formatDay(days[index].date, DateTime.now()),
+                          trailing: _signed(days[index].net),
+                        ),
+                        TransactionGroup(
+                          transactions: days[index].items,
+                          onTap: _openTransaction,
+                          showDate: false,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );

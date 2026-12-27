@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/app_routes.dart';
@@ -5,7 +7,9 @@ import '../auth/auth_error_mapper.dart';
 import '../auth/auth_service.dart';
 import '../auth/auth_validation.dart';
 import '../widgets/balance_hero.dart';
+import '../data/api_client.dart';
 import '../widgets/busy_label.dart';
+import '../widgets/password_field.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,7 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
-  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -31,12 +34,26 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate() || _busy) return;
     setState(() => _busy = true);
+    final auth = AuthScope.read(context);
+    final account = (email: _email.text.trim(), password: _password.text);
     try {
-      await AuthService().signIn(email: _email.text, password: _password.text);
+      await auth.signIn(email: account.email, password: account.password);
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, AppRoutes.start, (_) => false);
     } catch (error) {
       if (!mounted) return;
+      if (error is ApiException && error.code == 'email_not_verified') {
+        // Mã cũ có thể đã hết hạn. Máy chủ tự bỏ qua nếu vừa gửi.
+        unawaited(auth.resendCode(account.email).catchError((_) {}));
+        unawaited(
+          Navigator.pushNamed(
+            context,
+            AppRoutes.verifyEmail,
+            arguments: account,
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(AuthErrorMapper.message(error))));
@@ -56,10 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: TiltMark(),
-                ),
+                const Align(alignment: Alignment.centerLeft, child: TiltMark()),
                 const SizedBox(height: 24),
                 Text(
                   'Chào mừng trở lại',
@@ -86,35 +100,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
+                PasswordField(
                   controller: _password,
                   validator: AuthValidation.loginPassword,
-                  obscureText: !_showPassword,
-                  autofillHints: const [AutofillHints.password],
-                  onFieldSubmitted: (_) => _signIn(),
-                  decoration: InputDecoration(
-                    labelText: 'Mật khẩu',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
-                      onPressed: () =>
-                          setState(() => _showPassword = !_showPassword),
-                      icon: Icon(
-                        _showPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                    ),
-                  ),
+                  onSubmitted: _signIn,
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: _busy
                         ? null
-                        : () => showDialog<void>(
-                            context: context,
-                            builder: (_) => const _ResetPasswordDialog(),
+                        : () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.resetPassword,
                           ),
                     child: const Text('Quên mật khẩu?'),
                   ),
@@ -146,77 +144,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ResetPasswordDialog extends StatefulWidget {
-  const _ResetPasswordDialog();
-
-  @override
-  State<_ResetPasswordDialog> createState() => _ResetPasswordDialogState();
-}
-
-class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    if (!_formKey.currentState!.validate() || _busy) return;
-    setState(() => _busy = true);
-    try {
-      await AuthService().sendPasswordReset(_email.text);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Nếu email có tài khoản, liên kết đặt lại mật khẩu đã được gửi.',
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(AuthErrorMapper.message(error))));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Đặt lại mật khẩu'),
-      content: Form(
-        key: _formKey,
-        child: TextFormField(
-          controller: _email,
-          validator: AuthValidation.email,
-          keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
-          decoration: const InputDecoration(labelText: 'Email'),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _send,
-          child: Text(_busy ? 'Đang gửi...' : 'Gửi liên kết'),
-        ),
-      ],
     );
   }
 }

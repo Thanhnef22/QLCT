@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../auth/auth_service.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_visuals.dart';
@@ -21,7 +22,7 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<List<FinanceCategory>> _categories = _repository
       .watchCategories();
   String _type = 'expense';
@@ -112,7 +113,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     child: Column(
                       children: [
                         for (final (index, item) in items.indexed) ...[
-                          if (index > 0) const Divider(indent: 74, endIndent: 16),
+                          if (index > 0)
+                            const Divider(indent: 74, endIndent: 16),
                           ListTile(
                             contentPadding: const EdgeInsets.fromLTRB(
                               16,

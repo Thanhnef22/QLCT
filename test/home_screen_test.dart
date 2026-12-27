@@ -34,9 +34,7 @@ class HomeRepository implements FinanceRepository {
 
   @override
   Stream<FinanceTransactionSnapshot> watchTransactionsWithSource() =>
-      Stream.value(
-        FinanceTransactionSnapshot(items: transactions, isFromCache: false),
-      );
+      Stream.value(FinanceTransactionSnapshot(items: transactions));
 
   @override
   Stream<List<FinanceBudget>> watchBudgets() => Stream.value(budgets);

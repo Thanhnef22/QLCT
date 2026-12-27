@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/app_routes.dart';
@@ -6,6 +8,7 @@ import '../auth/auth_service.dart';
 import '../auth/auth_validation.dart';
 import '../widgets/app_header.dart';
 import '../widgets/busy_label.dart';
+import '../widgets/password_field.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -21,7 +24,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   bool _busy = false;
-  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -35,14 +37,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _register() async {
     if (!_formKey.currentState!.validate() || _busy) return;
     setState(() => _busy = true);
+    final account = (email: _email.text.trim(), password: _password.text);
     try {
-      await AuthService().register(
-        fullName: _name.text,
-        email: _email.text,
-        password: _password.text,
+      await AuthScope.read(context).register(
+        fullName: _name.text.trim(),
+        email: account.email,
+        password: account.password,
       );
       if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, AppRoutes.start, (_) => false);
+      unawaited(
+        Navigator.pushNamed(context, AppRoutes.verifyEmail, arguments: account),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -102,39 +107,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
+                PasswordField(
                   controller: _password,
                   validator: AuthValidation.registrationPassword,
-                  obscureText: !_showPassword,
-                  autofillHints: const [AutofillHints.newPassword],
+                  helperText: 'Tối thiểu 8 ký tự',
+                  autofillHint: AutofillHints.newPassword,
                   textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: 'Mật khẩu',
-                    helperText: 'Tối thiểu 6 ký tự',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
-                      onPressed: () =>
-                          setState(() => _showPassword = !_showPassword),
-                      icon: Icon(
-                        _showPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
+                PasswordField(
                   controller: _confirmation,
                   validator: (value) =>
                       AuthValidation.confirmPassword(value, _password.text),
-                  obscureText: !_showPassword,
-                  onFieldSubmitted: (_) => _register(),
-                  decoration: const InputDecoration(
-                    labelText: 'Xác nhận mật khẩu',
-                    prefixIcon: Icon(Icons.lock_outline_rounded),
-                  ),
+                  label: 'Xác nhận mật khẩu',
+                  autofillHint: AutofillHints.newPassword,
+                  onSubmitted: _register,
                 ),
                 const SizedBox(height: 24),
                 FilledButton(

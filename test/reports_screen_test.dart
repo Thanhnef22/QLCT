@@ -31,9 +31,7 @@ class ReportRepository implements FinanceRepository {
 
   @override
   Stream<FinanceTransactionSnapshot> watchTransactionsWithSource() =>
-      Stream.value(
-        FinanceTransactionSnapshot(items: items, isFromCache: false),
-      );
+      Stream.value(FinanceTransactionSnapshot(items: items));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

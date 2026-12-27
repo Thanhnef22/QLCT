@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../auth/auth_service.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
@@ -26,7 +27,7 @@ class BudgetsScreen extends StatefulWidget {
 
 class _BudgetsScreenState extends State<BudgetsScreen> {
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<List<FinanceBudget>> _budgets = _repository.watchBudgets();
   late Stream<List<FinanceTransaction>> _transactions = _repository
       .watchTransactions();
@@ -179,14 +180,12 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                               children: [
                                 for (final (index, budget)
                                     in budgets.indexed) ...[
-                                  if (index > 0) const Divider(indent: 74, endIndent: 16),
+                                  if (index > 0)
+                                    const Divider(indent: 74, endIndent: 16),
                                   _BudgetRow(
                                     budget: budget,
                                     category: categories[budget.categoryId],
-                                    spent: spentForBudget(
-                                      transactions,
-                                      budget,
-                                    ),
+                                    spent: spentForBudget(transactions, budget),
                                     onEdit: () => _showForm(budget),
                                     onDelete: () => _delete(budget),
                                   ),
@@ -242,9 +241,8 @@ class _BudgetTotal extends StatelessWidget {
           const SizedBox(height: 14),
           ProgressTrack(
             value: spent / limit,
-            color: AppPalette.of(context).budgetFill(
-              budgetStatus(spent, limit),
-            ),
+            color: AppPalette.of(context)
+                .budgetFill(budgetStatus(spent, limit)),
           ),
           const SizedBox(height: 10),
           Text(

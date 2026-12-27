@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../data/database.dart';
 
 class FinanceCategory {
   const FinanceCategory({
@@ -9,22 +9,20 @@ class FinanceCategory {
     required this.type,
   });
 
+  FinanceCategory.fromRow(CategoryRow row)
+    : this(
+        id: row.id,
+        name: row.name,
+        icon: row.icon,
+        color: row.color,
+        type: row.type,
+      );
+
   final String id;
   final String name;
   final String icon;
   final String color;
   final String type;
-
-  factory FinanceCategory.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data()!;
-    return FinanceCategory(
-      id: doc.id,
-      name: data['name'] as String,
-      icon: data['icon'] as String? ?? 'category',
-      color: data['color'] as String? ?? '#84939A',
-      type: data['type'] as String,
-    );
-  }
 }
 
 class FinanceTransaction {
@@ -38,10 +36,21 @@ class FinanceTransaction {
     required this.type,
     required this.note,
     required this.date,
-    this.receiptImageUrl,
-    this.createdAt,
-    this.updatedAt,
   });
+
+  /// Tên, biểu tượng và loại lấy từ danh mục hiện tại, không lưu lặp.
+  FinanceTransaction.fromRows(TransactionRow row, CategoryRow category)
+    : this(
+        id: row.id,
+        amount: row.amount,
+        categoryId: row.categoryId,
+        categoryName: category.name,
+        categoryIcon: category.icon,
+        categoryColor: category.color,
+        type: category.type,
+        note: row.note,
+        date: DateTime.parse(row.occurredOn),
+      );
 
   final String id;
   final int amount;
@@ -52,29 +61,6 @@ class FinanceTransaction {
   final String type;
   final String note;
   final DateTime date;
-  final String? receiptImageUrl;
-  final DateTime? createdAt;
-  final DateTime? updatedAt;
-
-  factory FinanceTransaction.fromDoc(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
-    final data = doc.data()!;
-    return FinanceTransaction(
-      id: doc.id,
-      amount: (data['amount'] as num).toInt(),
-      categoryId: data['categoryId'] as String,
-      categoryName: data['categoryName'] as String,
-      categoryIcon: data['categoryIcon'] as String? ?? 'category',
-      categoryColor: data['categoryColor'] as String? ?? '#84939A',
-      type: data['type'] as String,
-      note: data['note'] as String? ?? '',
-      date: (data['date'] as Timestamp).toDate().toLocal(),
-      receiptImageUrl: data['receiptImageUrl'] as String?,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate().toLocal(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate().toLocal(),
-    );
-  }
 }
 
 class FinanceBudget {
@@ -84,28 +70,20 @@ class FinanceBudget {
     required this.categoryName,
     required this.limitAmount,
     required this.month,
-    this.createdAt,
-    this.updatedAt,
   });
+
+  FinanceBudget.fromRows(BudgetRow row, CategoryRow category)
+    : this(
+        id: row.id,
+        categoryId: row.categoryId,
+        categoryName: category.name,
+        limitAmount: row.limitAmount,
+        month: row.month,
+      );
 
   final String id;
   final String categoryId;
   final String categoryName;
   final int limitAmount;
   final String month;
-  final DateTime? createdAt;
-  final DateTime? updatedAt;
-
-  factory FinanceBudget.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data()!;
-    return FinanceBudget(
-      id: doc.id,
-      categoryId: data['categoryId'] as String,
-      categoryName: data['categoryName'] as String,
-      limitAmount: (data['limitAmount'] as num).toInt(),
-      month: data['month'] as String,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate().toLocal(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate().toLocal(),
-    );
-  }
 }

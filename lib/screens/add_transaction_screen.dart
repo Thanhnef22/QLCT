@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../auth/auth_service.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_models.dart';
 import '../finance/finance_repository.dart';
@@ -26,7 +27,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<List<FinanceCategory>> _categories = _repository
       .watchCategories();
   Stream<FinanceTransaction?>? _transaction;
@@ -247,7 +248,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               label: Text(formatDay(day, now)),
                               selected: _isDate(day),
                               labelStyle: _isDate(day)
-                                  ? Theme.of(context).chipTheme
+                                  ? Theme.of(context)
+                                        .chipTheme
                                         .secondaryLabelStyle
                                   : null,
                               onSelected: _busy ? null : (_) => _setDate(day),

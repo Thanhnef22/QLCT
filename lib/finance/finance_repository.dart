@@ -1,6 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
 
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/database.dart';
+import '../data/sync_engine.dart';
 import 'finance_models.dart';
 
 class FinanceFailure implements Exception {
@@ -8,93 +12,134 @@ class FinanceFailure implements Exception {
   final String message;
 }
 
-String financeErrorMessage(Object error) {
-  if (error is FinanceFailure) return error.message;
-  if (error is FirebaseException && error.code == 'permission-denied') {
-    return 'Bạn không có quyền truy cập dữ liệu này.';
-  }
-  if (error is FirebaseException && error.code == 'unavailable') {
-    return 'Không có kết nối mạng. Vui lòng thử lại.';
-  }
-  return 'Không thể tải hoặc lưu dữ liệu. Vui lòng thử lại.';
-}
+String financeErrorMessage(Object error) => error is FinanceFailure
+    ? error.message
+    : 'Không thể tải hoặc lưu dữ liệu. Vui lòng thử lại.';
 
 class FinanceTransactionSnapshot {
   const FinanceTransactionSnapshot({
     required this.items,
-    required this.isFromCache,
+    this.syncState = SyncState.synced,
   });
 
   final List<FinanceTransaction> items;
-  final bool isFromCache;
+  final SyncState syncState;
 }
 
+/// Đọc và ghi trên máy. Mỗi thay đổi vào hàng đợi trong cùng một giao dịch
+/// SQLite, rồi [SyncEngine] gửi đi ở nền.
 class FinanceRepository {
-  FinanceRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
-    : _auth = auth ?? FirebaseAuth.instance,
-      _firestore = firestore ?? FirebaseFirestore.instance;
+  FinanceRepository(this._db, this._sync);
 
-  final FirebaseAuth _auth;
-  final FirebaseFirestore _firestore;
+  /// Trùng với giới hạn của API.
+  static const maxAmount = 999999999999;
+  static const maxNoteLength = 500;
 
-  String get _uid {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) throw const FinanceFailure('Vui lòng đăng nhập lại.');
-    return uid;
-  }
+  static const _uuid = Uuid();
 
-  CollectionReference<Map<String, dynamic>> _collection(String name) =>
-      _firestore.collection('users/$_uid/$name');
+  final AppDatabase _db;
+  final SyncEngine _sync;
+
+  /// Hoàn tất khi lượt đồng bộ xong, dù thành công hay không.
+  Future<void> refresh() => _sync.sync();
 
   Stream<List<FinanceCategory>> watchCategories() =>
-      _collection('categories').snapshots().map((snapshot) {
-        final items = snapshot.docs.map(FinanceCategory.fromDoc).toList();
+      _db.select(_db.categories).watch().map((rows) {
+        final items = rows.map(FinanceCategory.fromRow).toList();
         items.sort((a, b) => a.name.compareTo(b.name));
         return items;
       });
 
-  Stream<List<FinanceTransaction>> watchTransactions() =>
-      watchTransactionsWithSource().map((snapshot) => snapshot.items);
+  Stream<List<FinanceTransaction>> watchTransactions() => _transactions()
+      .map(
+        (row) => FinanceTransaction.fromRows(
+          row.readTable(_db.transactions),
+          row.readTable(_db.categories),
+        ),
+      )
+      .watch();
+
+  JoinedSelectStatement<HasResultSet, dynamic> _transactions() =>
+      _db.select(_db.transactions).join([
+        innerJoin(
+          _db.categories,
+          _db.categories.id.equalsExp(_db.transactions.categoryId),
+        ),
+      ])..orderBy([
+        OrderingTerm.desc(_db.transactions.occurredOn),
+        OrderingTerm.desc(_db.transactions.createdAt),
+      ]);
 
   Stream<FinanceTransactionSnapshot> watchTransactionsWithSource() =>
-      _collection('transactions')
-          .orderBy('date', descending: true)
-          .snapshots(includeMetadataChanges: true)
-          .map((snapshot) {
-            final items = snapshot.docs
-                .map(FinanceTransaction.fromDoc)
-                .toList();
-            items.sort((a, b) {
-              final byDate = b.date.compareTo(a.date);
-              if (byDate != 0) return byDate;
-              return (b.createdAt ?? DateTime(0)).compareTo(
-                a.createdAt ?? DateTime(0),
-              );
-            });
-            return FinanceTransactionSnapshot(
-              items: items,
-              isFromCache: snapshot.metadata.isFromCache,
-            );
-          });
+      Stream.multi((controller) {
+        List<FinanceTransaction>? items;
+        void emit() {
+          if (items == null) return;
+          controller.add(
+            FinanceTransactionSnapshot(
+              items: items!,
+              syncState: _sync.state.value,
+            ),
+          );
+        }
+
+        _sync.state.addListener(emit);
+        final subscription = watchTransactions().listen(
+          (value) {
+            items = value;
+            emit();
+          },
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+        controller.onCancel = () {
+          _sync.state.removeListener(emit);
+          return subscription.cancel();
+        };
+      });
 
   Stream<FinanceTransaction?> watchTransaction(String id) =>
-      _collection('transactions')
-          .doc(id)
-          .snapshots()
-          .map((doc) => doc.exists ? FinanceTransaction.fromDoc(doc) : null);
+      (_transactions()..where(_db.transactions.id.equals(id)))
+          .map(
+            (row) => FinanceTransaction.fromRows(
+              row.readTable(_db.transactions),
+              row.readTable(_db.categories),
+            ),
+          )
+          .watchSingleOrNull();
 
-  Stream<List<FinanceBudget>> watchBudgets() => _collection('budgets')
-      .snapshots()
-      .map((snapshot) {
-        final items = snapshot.docs.map(FinanceBudget.fromDoc).toList();
-        items.sort((a, b) {
-          final byMonth = b.month.compareTo(a.month);
-          return byMonth != 0
-              ? byMonth
-              : a.categoryName.compareTo(b.categoryName);
-        });
-        return items;
-      });
+  Stream<List<FinanceBudget>> watchBudgets() =>
+      (_db.select(_db.budgets).join([
+            innerJoin(
+              _db.categories,
+              _db.categories.id.equalsExp(_db.budgets.categoryId),
+            ),
+          ]))
+          .map(
+            (row) => FinanceBudget.fromRows(
+              row.readTable(_db.budgets),
+              row.readTable(_db.categories),
+            ),
+          )
+          .watch()
+          .map((items) {
+            items.sort((a, b) {
+              final byMonth = b.month.compareTo(a.month);
+              return byMonth != 0
+                  ? byMonth
+                  : a.categoryName.compareTo(b.categoryName);
+            });
+            return items;
+          });
+
+  /// Thay đổi bị máy chủ từ chối mà người dùng chưa đọc.
+  Stream<List<NoticeRow>> watchNotices() => _db.select(_db.notices).watch();
+
+  Future<void> dismissNotices(List<NoticeRow> notices) => (_db.delete(
+    _db.notices,
+  )..where((row) => row.id.isIn(notices.map((item) => item.id)))).go();
+
+  Future<int> pendingCount() => _db.pendingCount();
 
   Future<String> saveCategory({
     String? id,
@@ -107,52 +152,40 @@ class FinanceRepository {
     if (cleanName.isEmpty) {
       throw const FinanceFailure('Vui lòng nhập tên danh mục.');
     }
+    if (cleanName.length > 50) {
+      throw const FinanceFailure('Tên danh mục tối đa 50 ký tự.');
+    }
     if (type != 'expense' && type != 'income') {
       throw const FinanceFailure('Vui lòng chọn loại danh mục.');
     }
-    final collection = _collection('categories');
-    final ref = id == null ? collection.doc() : collection.doc(id);
-    final old = id == null ? null : await ref.get();
-    if (id != null && !old!.exists) {
-      throw const FinanceFailure('Không tìm thấy danh mục.');
-    }
-    if (old != null && old.data()?['type'] != type) await _ensureUnused(id!);
-    final payload = <String, dynamic>{
-      'name': cleanName,
-      'type': type,
-      'icon': icon ?? old?.data()?['icon'] ?? 'category',
-      'color': color ?? old?.data()?['color'] ?? '#84939A',
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    if (id == null) {
-      payload['createdAt'] = FieldValue.serverTimestamp();
-      await ref.set(payload);
-    } else {
-      await ref.update(payload);
-    }
-    return ref.id;
-  }
-
-  Future<void> deleteCategory(String id) async {
-    await _ensureUnused(id);
-    await _collection('categories').doc(id).delete();
-  }
-
-  Future<void> _ensureUnused(String categoryId) async {
-    final transactions = await _collection('transactions')
-        .where('categoryId', isEqualTo: categoryId)
-        .limit(1)
-        .get();
-    final budgets = await _collection('budgets')
-        .where('categoryId', isEqualTo: categoryId)
-        .limit(1)
-        .get();
-    if (transactions.docs.isNotEmpty || budgets.docs.isNotEmpty) {
-      throw const FinanceFailure(
-        'Danh mục đang được dùng trong giao dịch hoặc ngân sách.',
+    return _write(() async {
+      final old = id == null ? null : await _category(id);
+      if (id != null && old == null) {
+        throw const FinanceFailure('Không tìm thấy danh mục.');
+      }
+      if (old != null && old.type != type) await _ensureUnused(old.id);
+      final row = CategoryRow(
+        id: id ?? _uuid.v4(),
+        name: cleanName,
+        type: type,
+        icon: icon ?? old?.icon ?? 'category',
+        color: color ?? old?.color ?? '#84939A',
       );
-    }
+      await _db.into(_db.categories).insertOnConflictUpdate(row);
+      await _db.enqueue(RecordKind.categories, row.id, {
+        'name': row.name,
+        'type': row.type,
+        'icon': row.icon,
+        'color': row.color,
+      });
+      return row.id;
+    });
   }
+
+  Future<void> deleteCategory(String id) => _write(() async {
+    await _ensureUnused(id);
+    await _remove(RecordKind.categories, id);
+  });
 
   Future<String> saveTransaction({
     String? id,
@@ -162,36 +195,46 @@ class FinanceRepository {
     String note = '',
   }) async {
     if (amount <= 0) throw const FinanceFailure('Số tiền phải lớn hơn 0.');
-    final categoryDoc = await _collection('categories').doc(categoryId).get();
-    if (!categoryDoc.exists) {
-      throw const FinanceFailure('Vui lòng chọn danh mục hợp lệ.');
+    if (amount > maxAmount) throw const FinanceFailure('Số tiền quá lớn.');
+    final cleanNote = note.trim();
+    if (cleanNote.length > maxNoteLength) {
+      throw const FinanceFailure('Ghi chú tối đa $maxNoteLength ký tự.');
     }
-    final category = FinanceCategory.fromDoc(categoryDoc);
-    final payload = <String, dynamic>{
-      'amount': amount,
-      'categoryId': category.id,
-      'categoryName': category.name,
-      'categoryIcon': category.icon,
-      'categoryColor': category.color,
-      'type': category.type,
-      'note': note.trim(),
-      'date': Timestamp.fromDate(date),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    final collection = _collection('transactions');
-    final ref = id == null ? collection.doc() : collection.doc(id);
-    if (id == null) {
-      payload['receiptImageUrl'] = null;
-      payload['createdAt'] = FieldValue.serverTimestamp();
-      await ref.set(payload);
-    } else {
-      await ref.update(payload);
-    }
-    return ref.id;
+    return _write(() async {
+      if (await _category(categoryId) == null) {
+        throw const FinanceFailure('Vui lòng chọn danh mục hợp lệ.');
+      }
+      final old = id == null
+          ? null
+          : await (_db.select(
+              _db.transactions,
+            )..where((row) => row.id.equals(id))).getSingleOrNull();
+      if (id != null && old == null) {
+        throw const FinanceFailure('Không tìm thấy giao dịch.');
+      }
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final row = TransactionRow(
+        id: id ?? _uuid.v4(),
+        categoryId: categoryId,
+        amount: amount,
+        occurredOn: _day(date),
+        note: cleanNote,
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      );
+      await _db.into(_db.transactions).insertOnConflictUpdate(row);
+      await _db.enqueue(RecordKind.transactions, row.id, {
+        'categoryId': row.categoryId,
+        'amount': row.amount,
+        'occurredOn': row.occurredOn,
+        'note': row.note,
+      });
+      return row.id;
+    });
   }
 
   Future<void> deleteTransaction(String id) =>
-      _collection('transactions').doc(id).delete();
+      _write(() => _remove(RecordKind.transactions, id));
 
   Future<String> saveBudget({
     String? id,
@@ -202,50 +245,92 @@ class FinanceRepository {
     if (limitAmount <= 0) {
       throw const FinanceFailure('Hạn mức phải lớn hơn 0.');
     }
-    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+    if (limitAmount > maxAmount) {
+      throw const FinanceFailure('Hạn mức quá lớn.');
+    }
+    if (!RegExp(r'^(20\d\d|2100)-(0[1-9]|1[0-2])$').hasMatch(month)) {
       throw const FinanceFailure('Vui lòng chọn tháng hợp lệ.');
     }
-    final categoryDoc = await _collection('categories').doc(categoryId).get();
-    if (!categoryDoc.exists || categoryDoc.data()?['type'] != 'expense') {
-      throw const FinanceFailure('Vui lòng chọn danh mục chi tiêu hợp lệ.');
-    }
-    final category = FinanceCategory.fromDoc(categoryDoc);
-    final budgetId = '$month-$categoryId';
+    final budgetId = budgetIdFor(categoryId, month);
     if (id != null && id != budgetId) {
       throw const FinanceFailure(
         'Không thể đổi tháng hoặc danh mục ngân sách.',
       );
     }
-    final ref = _collection('budgets').doc(budgetId);
-    final payload = <String, dynamic>{
-      'categoryId': categoryId,
-      'categoryName': category.name,
-      'limitAmount': limitAmount,
-      'month': month,
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    if (id == null) {
-      final created = await _firestore.runTransaction<bool>((
-        transaction,
-      ) async {
-        if ((await transaction.get(ref)).exists) {
-          return false;
-        }
-        transaction.set(ref, {
-          ...payload,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-        return true;
-      });
-      if (!created) {
+    return _write(() async {
+      if ((await _category(categoryId))?.type != 'expense') {
+        throw const FinanceFailure('Vui lòng chọn danh mục chi tiêu hợp lệ.');
+      }
+      final old = await (_db.select(
+        _db.budgets,
+      )..where((row) => row.id.equals(budgetId))).getSingleOrNull();
+      if (id == null && old != null) {
         throw const FinanceFailure('Danh mục đã có ngân sách trong tháng này.');
       }
-    } else {
-      await ref.update(payload);
-    }
-    return budgetId;
+      if (id != null && old == null) {
+        throw const FinanceFailure('Không tìm thấy ngân sách.');
+      }
+      final row = BudgetRow(
+        id: budgetId,
+        categoryId: categoryId,
+        month: month,
+        limitAmount: limitAmount,
+      );
+      await _db.into(_db.budgets).insertOnConflictUpdate(row);
+      await _db.enqueue(RecordKind.budgets, row.id, {
+        'categoryId': row.categoryId,
+        'month': row.month,
+        'limitAmount': row.limitAmount,
+        // Cho phép máy chủ dựng lại ngân sách cùng ID đã bị xóa trước đó.
+        if (id == null) 'create': true,
+      });
+      return budgetId;
+    });
   }
 
   Future<void> deleteBudget(String id) =>
-      _collection('budgets').doc(id).delete();
+      _write(() => _remove(RecordKind.budgets, id));
+
+  /// Cùng cách tính với `backend/src/budgets/budget-id.ts`: hai máy cùng tạo
+  /// một ngân sách sẽ ra cùng một ID.
+  static String budgetIdFor(String categoryId, String month) =>
+      _uuid.v5(categoryId, month);
+
+  Future<T> _write<T>(Future<T> Function() change) async {
+    final result = await _db.transaction(change);
+    unawaited(_sync.sync());
+    return result;
+  }
+
+  Future<void> _remove(RecordKind kind, String id) async {
+    await _db.removeRecord(kind, id);
+    await _db.enqueue(kind, id);
+  }
+
+  Future<CategoryRow?> _category(String id) => (_db.select(
+    _db.categories,
+  )..where((row) => row.id.equals(id))).getSingleOrNull();
+
+  Future<void> _ensureUnused(String categoryId) async {
+    final transaction =
+        await (_db.select(_db.transactions)
+              ..where((row) => row.categoryId.equals(categoryId))
+              ..limit(1))
+            .getSingleOrNull();
+    final budget =
+        await (_db.select(_db.budgets)
+              ..where((row) => row.categoryId.equals(categoryId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (transaction != null || budget != null) {
+      throw const FinanceFailure(
+        'Danh mục đang được dùng trong giao dịch hoặc ngân sách.',
+      );
+    }
+  }
 }
+
+String _day(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';

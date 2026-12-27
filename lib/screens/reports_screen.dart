@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../auth/auth_service.dart';
+import '../data/sync_engine.dart';
 import '../finance/finance_format.dart';
 import '../finance/finance_repository.dart';
 import '../finance/finance_statistics.dart';
@@ -58,7 +60,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   late final FinanceRepository _repository =
-      widget.repository ?? FinanceRepository();
+      widget.repository ?? AuthScope.finance(context);
   late Stream<FinanceTransactionSnapshot> _transactions = _repository
       .watchTransactionsWithSource();
   ReportPeriod _period = ReportPeriod.month;
@@ -110,174 +112,180 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final palette = AppPalette.of(context);
         final text = Theme.of(context).textTheme;
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
-          children: [
-            if (snapshot.data!.isFromCache) ...[
-              const CacheStatusBanner(),
-              const SizedBox(height: 16),
-            ],
-            SegmentedPill<ReportPeriod>(
-              options: const {
-                ReportPeriod.week: 'Tuần',
-                ReportPeriod.month: 'Tháng',
-                ReportPeriod.year: 'Năm',
-              },
-              selected: _period,
-              onSelected: (value) => setState(() => _period = value),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '${formatDate(range.start)} – ${formatDate(DateTime(range.endExclusive.year, range.endExclusive.month, range.endExclusive.day - 1))}',
-              style: Theme.of(context).textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FinanceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Tổng chi tiêu', style: text.bodyMedium),
-                  const SizedBox(height: 2),
-                  MoneyText(report.expense, style: text.headlineLarge),
-                  const SizedBox(height: 16),
-                  _ComparisonBar(
-                    label: 'Thu nhập',
-                    amount: report.income,
-                    maximum: _max(report.income, report.expense),
-                    color: palette.incomeFill,
-                  ),
-                  const SizedBox(height: 12),
-                  _ComparisonBar(
-                    label: 'Chi tiêu',
-                    amount: report.expense,
-                    maximum: _max(report.income, report.expense),
-                    color: palette.expenseFill,
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Divider(),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text('Tiết kiệm', style: text.bodyMedium),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            formatVnd(report.savings),
-                            style: text.titleMedium?.copyWith(
-                              color: report.savings < 0
-                                  ? palette.expense
-                                  : palette.income,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+        return RefreshIndicator(
+          onRefresh: _repository.refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, dockClearance),
+            children: [
+              if (snapshot.data!.syncState != SyncState.synced) ...[
+                CacheStatusBanner(snapshot.data!.syncState),
+                const SizedBox(height: 16),
+              ],
+              SegmentedPill<ReportPeriod>(
+                options: const {
+                  ReportPeriod.week: 'Tuần',
+                  ReportPeriod.month: 'Tháng',
+                  ReportPeriod.year: 'Năm',
+                },
+                selected: _period,
+                onSelected: (value) => setState(() => _period = value),
               ),
-            ),
-            const SizedBox(height: 16),
-            if (report.income == 0 && report.expense == 0)
-              const FinanceCard(child: Text('Chưa đủ dữ liệu để tạo báo cáo'))
-            else if (report.expense == 0)
-              const FinanceCard(
-                child: Text('Chưa có chi tiêu trong khoảng này để vẽ biểu đồ.'),
-              )
-            else ...[
-              const SectionTitle(title: 'Phân bổ chi tiêu'),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
+              Text(
+                '${formatDate(range.start)} – ${formatDate(DateTime(range.endExclusive.year, range.endExclusive.month, range.endExclusive.day - 1))}',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
               FinanceCard(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CategoryBar(
-                      categories: report.categories,
-                      total: report.expense,
+                    Text('Tổng chi tiêu', style: text.bodyMedium),
+                    const SizedBox(height: 2),
+                    MoneyText(report.expense, style: text.headlineLarge),
+                    const SizedBox(height: 16),
+                    _ComparisonBar(
+                      label: 'Thu nhập',
+                      amount: report.income,
+                      maximum: _max(report.income, report.expense),
+                      color: palette.incomeFill,
                     ),
-                    const SizedBox(height: 14),
-                    for (final category in report.categories)
-                      _CategoryRow(category: category, total: report.expense),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              const SectionTitle(title: 'Xu hướng chi tiêu'),
-              const SizedBox(height: 4),
-              FinanceCard(
-                child: Column(
-                  children: [
-                    ReportTrendChart(points: report.trend, now: now),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+                    _ComparisonBar(
+                      label: 'Chi tiêu',
+                      amount: report.expense,
+                      maximum: _max(report.income, report.expense),
+                      color: palette.expenseFill,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Divider(),
+                    ),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          _trendLabel(report.trend.first.start, _period),
-                          style: text.bodySmall,
+                        Expanded(
+                          child: Text('Tiết kiệm', style: text.bodyMedium),
                         ),
-                        Text(
-                          _trendLabel(report.trend.last.start, _period),
-                          style: text.bodySmall,
-                        ),
-                      ],
-                    ),
-                    ExpansionTile(
-                      title: const Text('Chi tiết xu hướng'),
-                      tilePadding: EdgeInsets.zero,
-                      shape: const Border(),
-                      collapsedShape: const Border(),
-                      children: [
-                        for (final point in report.trend)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '${_trendLabel(point.start, _period)} • ${formatVnd(point.expense)}',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              formatVnd(report.savings),
+                              style: text.titleMedium?.copyWith(
+                                color: report.savings < 0
+                                    ? palette.expense
+                                    : palette.income,
                               ),
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ],
                 ),
               ),
-            ],
-            const SizedBox(height: 16),
-            const SectionTitle(title: 'So sánh với tháng trước'),
-            const SizedBox(height: 4),
-            FinanceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _comparisonLabel(comparison),
-                    style: Theme.of(context).textTheme.titleMedium,
+              const SizedBox(height: 16),
+              if (report.income == 0 && report.expense == 0)
+                const FinanceCard(child: Text('Chưa đủ dữ liệu để tạo báo cáo'))
+              else if (report.expense == 0)
+                const FinanceCard(
+                  child: Text(
+                    'Chưa có chi tiêu trong khoảng này để vẽ biểu đồ.',
                   ),
-                  const SizedBox(height: 16),
-                  _ComparisonBar(
-                    label: 'Tháng này',
-                    amount: comparison.currentExpense,
-                    maximum: _barMaximum(comparison),
-                    color: colors.onSurface,
+                )
+              else ...[
+                const SectionTitle(title: 'Phân bổ chi tiêu'),
+                const SizedBox(height: 4),
+                FinanceCard(
+                  child: Column(
+                    children: [
+                      CategoryBar(
+                        categories: report.categories,
+                        total: report.expense,
+                      ),
+                      const SizedBox(height: 14),
+                      for (final category in report.categories)
+                        _CategoryRow(category: category, total: report.expense),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  _ComparisonBar(
-                    label: 'Tháng trước',
-                    amount: comparison.previousExpense,
-                    maximum: _barMaximum(comparison),
-                    color: colors.outline,
+                ),
+                const SizedBox(height: 16),
+                const SectionTitle(title: 'Xu hướng chi tiêu'),
+                const SizedBox(height: 4),
+                FinanceCard(
+                  child: Column(
+                    children: [
+                      ReportTrendChart(points: report.trend, now: now),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _trendLabel(report.trend.first.start, _period),
+                            style: text.bodySmall,
+                          ),
+                          Text(
+                            _trendLabel(report.trend.last.start, _period),
+                            style: text.bodySmall,
+                          ),
+                        ],
+                      ),
+                      ExpansionTile(
+                        title: const Text('Chi tiết xu hướng'),
+                        tilePadding: EdgeInsets.zero,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        children: [
+                          for (final point in report.trend)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  '${_trendLabel(point.start, _period)} • ${formatVnd(point.expense)}',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              const SectionTitle(title: 'So sánh với tháng trước'),
+              const SizedBox(height: 4),
+              FinanceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _comparisonLabel(comparison),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 16),
+                    _ComparisonBar(
+                      label: 'Tháng này',
+                      amount: comparison.currentExpense,
+                      maximum: _barMaximum(comparison),
+                      color: colors.onSurface,
+                    ),
+                    const SizedBox(height: 14),
+                    _ComparisonBar(
+                      label: 'Tháng trước',
+                      amount: comparison.previousExpense,
+                      maximum: _barMaximum(comparison),
+                      color: colors.outline,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     ),
@@ -399,10 +407,7 @@ class _ComparisonBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ProgressTrack(
-          value: maximum == 0 ? 0 : amount / maximum,
-          color: color,
-        ),
+        ProgressTrack(value: maximum == 0 ? 0 : amount / maximum, color: color),
       ],
     );
   }

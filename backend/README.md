@@ -2,7 +2,7 @@
 
 API cho ứng dụng quản lý chi tiêu. Thiết kế: `../docs/superpowers/specs/2026-12-27-backend-api-design.md`.
 
-Hiện có giai đoạn 1 (khung API, database), giai đoạn 2 (tài khoản) và giai đoạn 3 (danh mục, giao dịch, ngân sách, đồng bộ). App Flutter vẫn dùng Firebase.
+Hiện có giai đoạn 1 (khung API, database), giai đoạn 2 (tài khoản) và giai đoạn 3 (danh mục, giao dịch, ngân sách, đồng bộ). App Flutter đã dùng API này từ giai đoạn 4.
 
 ## Chạy trên máy
 

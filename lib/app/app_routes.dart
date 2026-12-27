@@ -9,15 +9,19 @@ import '../screens/login_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/reports_screen.dart';
+import '../screens/reset_password_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/transaction_detail_screen.dart';
 import '../screens/transactions_screen.dart';
+import '../screens/verify_email_screen.dart';
 
 abstract final class AppRoutes {
   static const start = '/';
   static const onboarding = '/onboarding';
   static const login = '/login';
   static const register = '/register';
+  static const verifyEmail = '/verify-email';
+  static const resetPassword = '/reset-password';
   static const home = '/home';
   static const transactions = '/transactions';
   static const addTransaction = '/transactions/add';
@@ -32,6 +36,8 @@ abstract final class AppRoutes {
     onboarding,
     login,
     register,
+    verifyEmail,
+    resetPassword,
     home,
     transactions,
     addTransaction,
@@ -48,6 +54,8 @@ abstract final class AppRoutes {
       onboarding => const OnboardingScreen(),
       login => const LoginScreen(),
       register => const RegisterScreen(),
+      verifyEmail => VerifyEmailScreen(settings.arguments as PendingAccount),
+      resetPassword => const ResetPasswordScreen(),
       home => const AuthGate(protectedPage: HomeScreen()),
       transactions => const AuthGate(protectedPage: TransactionsScreen()),
       addTransaction => AuthGate(

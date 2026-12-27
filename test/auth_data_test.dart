@@ -1,47 +1,20 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_qlct/auth/auth_error_mapper.dart';
-import 'package:flutter_qlct/auth/default_categories.dart';
+import 'package:flutter_qlct/data/api_client.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('new users receive distinct income and expense categories', () {
-    final categories = DefaultCategories.all;
-    expect(categories.length, 13);
-    expect(categories.where((item) => item.type == 'expense').length, 8);
-    expect(categories.where((item) => item.type == 'income').length, 5);
-    expect(categories.map((item) => item.id).toSet().length, 13);
-    expect(
-      categories.map((item) => item.name),
-      containsAll(['Ăn uống', 'Lương']),
+  test('errors are explained in Vietnamese, never as raw messages', () {
+    String api(int status, String code) => AuthErrorMapper.message(
+      ApiException(status, {'code': code, 'message': 'Raw English'}),
     );
+    expect(api(401, 'invalid_credentials'), 'Email hoặc mật khẩu không đúng.');
+    expect(api(403, 'wrong_password'), 'Sai mật khẩu.');
+    expect(api(429, 'too_many_requests'), contains('15 phút'));
+    expect(api(500, 'internal_error'), contains('Máy chủ'));
+    expect(api(418, 'teapot'), 'Thao tác thất bại. Vui lòng thử lại.');
     expect(
-      categories.every((item) => item.icon.isNotEmpty && item.color.isNotEmpty),
-      isTrue,
-    );
-  });
-
-  test('Firebase errors are never shown as raw English messages', () {
-    expect(
-      AuthErrorMapper.message(
-        FirebaseAuthException(code: 'email-already-in-use'),
-      ),
-      'Email đã được sử dụng.',
-    );
-    expect(
-      AuthErrorMapper.message(FirebaseAuthException(code: 'wrong-password')),
-      'Sai mật khẩu.',
-    );
-    expect(
-      AuthErrorMapper.message(
-        FirebaseAuthException(code: 'operation-not-allowed'),
-      ),
-      'Đăng nhập bằng email chưa được bật trên Firebase.',
-    );
-    expect(
-      AuthErrorMapper.message(
-        FirebaseAuthException(code: 'unknown', message: 'Internal error'),
-      ),
-      'Thao tác thất bại. Vui lòng thử lại.',
+      AuthErrorMapper.message(const NetworkFailure()),
+      contains('kết nối mạng'),
     );
   });
 }
