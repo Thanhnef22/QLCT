@@ -5,6 +5,7 @@ const required = {
   AUTH_SECRET: 'x'.repeat(32),
   SMTP_URL: 'smtp://localhost:1025',
   MAIL_FROM: 'QLCT <no-reply@example.com>',
+  CONTACT_EMAIL: 'lien-he@example.com',
 };
 
 describe('loadEnv', () => {

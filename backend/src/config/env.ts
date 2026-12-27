@@ -14,6 +14,10 @@ const schema = z
     AUTH_SECRET: z.string().min(32),
     SMTP_URL: z.url({ protocol: /^smtps?$/ }),
     MAIL_FROM: z.string().min(3),
+    /** Hiện trên trang quyền riêng tư và trang xóa tài khoản. */
+    CONTACT_EMAIL: z.email(),
+    /** Để trống thì không gửi báo cáo lỗi. */
+    SENTRY_DSN: z.union([z.literal(''), z.url()]).optional(),
   })
   .refine(
     (env) =>

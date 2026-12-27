@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:sentry/sentry.dart';
 
 import '../finance/finance_format.dart';
 import 'api_client.dart';
@@ -69,8 +70,12 @@ class SyncEngine {
       _state.value = SyncState.synced;
     } on SessionExpired {
       // AuthService đưa về màn hình đăng nhập; hàng đợi còn nguyên trong tệp.
-    } catch (error) {
+    } catch (error, stack) {
       if (_stopped) return;
+      // Lỗi trong mã, không phải lỗi mạng hay máy chủ: cần được biết để sửa.
+      if (error is! NetworkFailure && error is! ApiException) {
+        unawaited(Sentry.captureException(error, stackTrace: stack));
+      }
       _state.value = error is NetworkFailure
           ? SyncState.waiting
           : SyncState.failed;

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ApiError, ApiErrorBody } from './api-error';
+import { reportError } from './error-reporting';
 
 const CODES: Record<number, string> = {
   400: 'bad_request',
@@ -28,11 +29,14 @@ export class ApiErrorFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const { status, body } = this.describe(exception);
     if (status >= 500 && !(exception instanceof ApiError)) {
-      const { method, path } = http.getRequest<Request>();
+      const request = http.getRequest<Request>();
+      const { method, path } = request;
       // Chỉ ghi loại lỗi và vị trí: thông điệp lỗi database có thể chứa dữ liệu người dùng.
       const name = exception instanceof Error ? exception.name : 'UnknownError';
       const stack = exception instanceof Error ? exception.stack : undefined;
       this.logger.error(`${name} ${method} ${path}`, frames(stack));
+      const route = (request.route as { path?: string } | undefined)?.path;
+      reportError(exception, `${method} ${route ?? ''}`);
     }
     http.getResponse<Response>().status(status).json(body);
   }

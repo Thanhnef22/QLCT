@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -10,7 +11,7 @@ import type { Env } from './config/env';
 /** Cấu hình dùng chung cho máy chủ thật và bài kiểm thử. */
 export function setupApp(app: NestExpressApplication): void {
   const env = app.get<Env>(ENV);
-  app.setGlobalPrefix('v1');
+  app.setGlobalPrefix('v1', { exclude: ['privacy', 'delete-account'] });
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(helmet());
   // Phản hồi chứa token hoặc dữ liệu cá nhân: không nơi nào được lưu lại.
@@ -18,6 +19,7 @@ export function setupApp(app: NestExpressApplication): void {
     response.setHeader('cache-control', 'no-store');
     next();
   });
+  app.useStaticAssets(join(process.cwd(), 'public'));
   app.useBodyParser('json', { limit: '100kb' });
   app.useGlobalPipes(validationPipe);
   app.useGlobalFilters(new ApiErrorFilter());

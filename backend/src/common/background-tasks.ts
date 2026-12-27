@@ -5,6 +5,7 @@ import {
   Logger,
   Module,
 } from '@nestjs/common';
+import { errorCode, reportError } from './error-reporting';
 
 /**
  * Việc chạy sau khi đã trả lời, như gửi thư. Nhờ vậy thời gian phản hồi không
@@ -20,10 +21,12 @@ export class BackgroundTasks implements BeforeApplicationShutdown {
       .then(
         () => undefined,
         // Thông điệp lỗi có thể chứa địa chỉ email, nên chỉ ghi loại lỗi.
-        (error: unknown) =>
+        (error: unknown) => {
           this.logger.error(
-            `${name}: ${error instanceof Error ? error.name : 'UnknownError'} ${codeOf(error)}`,
-          ),
+            `${name}: ${error instanceof Error ? error.name : 'UnknownError'} ${errorCode(error)}`,
+          );
+          reportError(error, name);
+        },
       )
       .finally(() => this.running.delete(promise));
     this.running.add(promise);
@@ -36,12 +39,6 @@ export class BackgroundTasks implements BeforeApplicationShutdown {
   beforeApplicationShutdown(): Promise<void> {
     return this.drain();
   }
-}
-
-/** Mã lỗi hệ thống như ECONNREFUSED, EAUTH; không chứa dữ liệu người dùng. */
-function codeOf(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' ? code : '';
 }
 
 @Global()

@@ -2,7 +2,7 @@
 
 API cho ứng dụng quản lý chi tiêu. Thiết kế: `../docs/superpowers/specs/2026-12-27-backend-api-design.md`.
 
-Hiện có giai đoạn 1 (khung API, database), giai đoạn 2 (tài khoản) và giai đoạn 3 (danh mục, giao dịch, ngân sách, đồng bộ). App Flutter đã dùng API này từ giai đoạn 4.
+Hiện có giai đoạn 1 (khung API, database), giai đoạn 2 (tài khoản) và giai đoạn 3 (danh mục, giao dịch, ngân sách, đồng bộ). App Flutter đã dùng API này từ giai đoạn 4. Đưa lên máy chủ thật: xem `DEPLOY.md`.
 
 ## Chạy trên máy
 
@@ -22,6 +22,8 @@ Trước lần chạy đầu, sao chép `.env.example` thành `.env` (PowerShell
 |---|---|
 | http://localhost:3000/v1/health | Trả `{"status":"ok"}` khi API và database hoạt động |
 | http://localhost:3000/docs | Tài liệu API, tắt khi `NODE_ENV=production` |
+| http://localhost:3000/privacy | Chính sách quyền riêng tư, nội dung ở `pages/` |
+| http://localhost:3000/delete-account | Trang xóa tài khoản |
 | http://localhost:8025 | Hộp thư thử: mọi email API gửi đi khi phát triển |
 
 ## Thử luồng tài khoản

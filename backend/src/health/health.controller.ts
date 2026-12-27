@@ -1,4 +1,4 @@
-import { Controller, Get, HttpStatus } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Ip } from '@nestjs/common';
 import { ApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
 
@@ -17,5 +17,11 @@ export class HealthController {
       });
     }
     return { status: 'ok' };
+  }
+
+  /** Địa chỉ dùng để giới hạn tần suất; `scripts/check-deploy.mjs` đối chiếu. */
+  @Get('ip')
+  ip(@Ip() ip: string): { ip: string } {
+    return { ip };
   }
 }

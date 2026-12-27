@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_routes.dart';
 import 'app/app_theme.dart';
+import 'app/error_reporting.dart';
 import 'app/theme_controller.dart';
 import 'auth/auth_service.dart';
 import 'data/api_client.dart';
@@ -13,6 +14,7 @@ import 'widgets/sync_notice_listener.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await startErrorReporting();
   LicenseRegistry.addLicense(() async* {
     for (final font in const ['Inter', 'Nunito']) {
       final license = await rootBundle.loadString('assets/fonts/OFL-$font.txt');

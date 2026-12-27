@@ -30,6 +30,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sentry/node": "^11.29.0",
     "dotenv": "^17.0.0",
     "helmet": "^9.0.0",
     "nodemailer": "^10.6.11",

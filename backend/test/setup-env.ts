@@ -12,4 +12,7 @@ Object.assign(process.env, {
   // Cổng không có máy chủ: bài kiểm thử không bao giờ gửi thư thật.
   SMTP_URL: 'smtp://127.0.0.1:1',
   MAIL_FROM: 'QLCT <no-reply@example.com>',
+  CONTACT_EMAIL: 'lien-he@example.com',
+  // Lỗi cố ý trong bài kiểm thử không được gửi đi đâu.
+  SENTRY_DSN: '',
 });
