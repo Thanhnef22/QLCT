@@ -1,0 +1,140 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CategoryType {
+  income
+  expense
+
+  @@map("category_type")
+}
+
+enum EmailCodePurpose {
+  verify
+  reset
+  delete
+
+  @@map("email_code_purpose")
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  fullName        String    @map("full_name")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// Tăng một đơn vị cho mỗi thay đổi dữ liệu tài chính; là mốc đồng bộ của app.
+  lastRevision    BigInt    @default(0) @map("last_revision")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions     Session[]
+  emailCodes   EmailCode[]
+  categories   Category[]
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@map("users")
+}
+
+model Session {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  previousTokenHash String?   @unique @map("previous_token_hash")
+  rotatedAt         DateTime? @map("rotated_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model EmailCode {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   EmailCodePurpose
+  codeHash  String           @map("code_hash")
+  attempts  Int              @default(0)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("email_codes")
+}
+
+model Category {
+  id        String       @id @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  name      String
+  type      CategoryType
+  icon      String
+  color     String
+  revision  BigInt
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+
+  // Đích của khóa ngoại kép: không thể trỏ sang danh mục của người khác.
+  @@unique([userId, id])
+  @@index([userId, revision])
+  @@map("categories")
+}
+
+model Transaction {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  categoryId String    @map("category_id") @db.Uuid
+  amount     BigInt
+  occurredOn DateTime  @map("occurred_on") @db.Date
+  note       String    @default("")
+  revision   BigInt
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [userId, categoryId], references: [userId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, revision])
+  @@index([userId, occurredOn])
+  @@index([userId, categoryId])
+  @@map("transactions")
+}
+
+model Budget {
+  id          String    @id @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  categoryId  String    @map("category_id") @db.Uuid
+  month       String    @db.Char(7)
+  limitAmount BigInt    @map("limit_amount")
+  revision    BigInt
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [userId, categoryId], references: [userId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, categoryId, month])
+  @@index([userId, revision])
+  @@map("budgets")
+}

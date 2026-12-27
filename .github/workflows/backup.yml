@@ -1,0 +1,25 @@
+name: Sao lưu database
+
+# Render giữ mỗi bản 7 ngày. Dữ liệu ở lại Render, không đi qua GitHub.
+on:
+  schedule:
+    - cron: '0 19 * * *' # 2 giờ sáng giờ Việt Nam
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    # Chưa khai báo database trong Settings > Variables thì bỏ qua.
+    if: vars.RENDER_POSTGRES_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Yêu cầu Render tạo bản sao lưu
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          DATABASE_ID: ${{ vars.RENDER_POSTGRES_ID }}
+        run: >-
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 60
+          --request POST
+          --header "Authorization: Bearer $RENDER_API_KEY"
+          "https://api.render.com/v1/postgres/$DATABASE_ID/export"

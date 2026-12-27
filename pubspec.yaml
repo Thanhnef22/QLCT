@@ -1,0 +1,54 @@
+name: flutter_qlct
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.3
+
+dependencies:
+  shared_preferences: ^2.5.5
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  drift: ^2.36.0
+  path_provider: ^2.1.7
+  path: ^1.9.1
+  http: ^1.7.0
+  uuid: ^4.7.0
+  flutter_secure_storage: ^11.2.0
+  sentry: ^10.10.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-Nunito.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800

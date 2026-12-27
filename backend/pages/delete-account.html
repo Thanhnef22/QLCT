@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xóa tài khoản QLCT</title>
+<link rel="stylesheet" href="/site.css">
+<script src="/delete-account.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Xóa tài khoản QLCT</h1>
+<p>Tài khoản cùng toàn bộ giao dịch, danh mục và ngân sách sẽ bị xóa ngay và <strong>không thể khôi phục</strong>. Bản sao lưu của máy chủ tự hết hạn trong 7 ngày.</p>
+<p class="muted">Nếu còn dùng ứng dụng, bạn cũng có thể xóa trong Cài đặt, mục Xóa tài khoản.</p>
+
+<form id="request">
+<label for="email">Email đã đăng ký</label>
+<input id="email" type="email" autocomplete="email" maxlength="254" required>
+<button>Gửi mã xác nhận</button>
+</form>
+
+<form id="confirm" hidden>
+<p>Nếu <strong id="address"></strong> có tài khoản, mã 6 số đã được gửi tới đó. Mã có hiệu lực trong 10 phút.</p>
+<label for="code">Mã xác nhận</label>
+<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="6 chữ số" required>
+<label class="check"><input id="sure" type="checkbox" required> Tôi hiểu dữ liệu sẽ mất vĩnh viễn</label>
+<button class="danger">Xóa vĩnh viễn</button>
+<button class="link" type="button" id="back">Đổi email hoặc gửi lại mã</button>
+</form>
+
+<p id="status" role="status"></p>
+<noscript><p>Trang này cần JavaScript. Bạn có thể gửi yêu cầu xóa từ email đã đăng ký tới {{CONTACT_EMAIL}}.</p></noscript>
+<p class="muted">Cần giúp đỡ? Viết cho <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. Xem <a href="/privacy">chính sách quyền riêng tư</a>.</p>
+</main>
+</body>
+</html>

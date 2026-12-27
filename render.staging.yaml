@@ -1,0 +1,42 @@
+# Bản thử nghiệm, không bắt buộc, trên Render. Hướng dẫn: backend/DEPLOY.md
+services:
+  - type: web
+    name: qlct-api-staging
+    runtime: docker
+    rootDir: backend
+    region: singapore
+    plan: 0.5c-512mb
+    branch: main
+    # Tự triển khai khi CI trên nhánh main đạt.
+    autoDeployTrigger: checksPass
+    # Migration lỗi thì bản cũ vẫn chạy tiếp.
+    preDeployCommand: npx prisma migrate deploy
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_ENV
+        value: staging
+      # Kiểm tra lại bằng backend/scripts/check-deploy.mjs sau lần triển khai đầu.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: qlct-db-staging
+          property: connectionString
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+databases:
+  - name: qlct-db-staging
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17"
+    # Không mở database ra Internet.
+    ipAllowList: []
